@@ -493,6 +493,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Player player=e.getPlayer(); UUID id=player.getUniqueId();
         restoreAnomalyCursor(player);
         airDoubleJumpCooldowns.remove(id); abilityDebounceNanos.remove(id); anomalyDeathSlots.remove(id); anomalyCursorOrigins.remove(id);
+        stoneguardUntil.remove(id); reversalStored.remove(id);
+        rimebrandStacks.remove(id);
+        rimebrandCasters.remove(id);
+        rimebrandCasters.entrySet().removeIf(entry -> entry.getValue().equals(id));
+        rimebrandStacks.keySet().removeIf(victim -> !rimebrandCasters.containsKey(victim));
         cancelPlayerAbilityTasks(id);
         if(player.getGameMode()!=GameMode.CREATIVE&&player.getGameMode()!=GameMode.SPECTATOR){player.setFlying(false);player.setAllowFlight(false);}
         if(profile(id).pendingReroll) finishReroll(player);
@@ -509,6 +514,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler public void onGameModeChange(org.bukkit.event.player.PlayerGameModeChangeEvent event) {
         Player player=event.getPlayer();
+        cancelPlayerAbilityTasks(player.getUniqueId());
         if(event.getNewGameMode()==GameMode.CREATIVE||event.getNewGameMode()==GameMode.SPECTATOR){
             player.setFlying(false); player.setAllowFlight(false); airDoubleJumpCooldowns.remove(player.getUniqueId());
         }
@@ -639,6 +645,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Player victim = e.getEntity();
         UUID victimId=victim.getUniqueId();
         cancelPlayerAbilityTasks(victimId); airDoubleJumpCooldowns.remove(victimId); abilityDebounceNanos.remove(victimId);
+        stoneguardUntil.remove(victimId); reversalStored.remove(victimId);
+        rimebrandStacks.remove(victimId);
+        rimebrandCasters.remove(victimId);
+        rimebrandCasters.entrySet().removeIf(entry -> entry.getValue().equals(victimId));
+        rimebrandStacks.keySet().removeIf(targetId -> !rimebrandCasters.containsKey(targetId));
         if(victim.getGameMode()!=GameMode.CREATIVE&&victim.getGameMode()!=GameMode.SPECTATOR){victim.setFlying(false);victim.setAllowFlight(false);}
         PlayerData vd = profile(victimId);
         if (!vd.anomaly.isBlank()) {
@@ -904,7 +915,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Player player = event.getPlayer();
         if (!isHoldingMatchingAnomaly(player, EquipmentSlot.HAND)) return;
         event.setCancelled(true);
-        if (event.willAttack()) activateInput(player, "left");
+        activateInput(player, "left");
     }
 
     @EventHandler public void onInteract(PlayerInteractEvent e) {
