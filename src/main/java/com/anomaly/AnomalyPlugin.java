@@ -754,7 +754,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double shock = Math.max(0, getConfig().getDouble("voltage.arc-shield-shock-damage", 2.0));
                 fx.arcShield(victim, victim.getLocation().add(0, 1, 0));
                 playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
-                if (attacker != null && shock > 0 && !attacker.equals(victim)) {
+                if (attacker != null && shock > 0 && canAbilityTarget(victim, attacker)) {
                     shieldProcessing.add(victim.getUniqueId()); shieldProcessing.add(attacker.getUniqueId());
                     try { attacker.damage(shock, victim); }
                     finally { shieldProcessing.remove(victim.getUniqueId()); shieldProcessing.remove(attacker.getUniqueId()); }
@@ -765,7 +765,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         PlayerData attackerData = profile(attacker.getUniqueId());
         if (attackerData.anomaly.equals("PYRO") && attackerData.stage >= 3
                 && e.getDamager() instanceof Player && victim != null
-                && !trusted(attacker.getUniqueId(), victim.getUniqueId())
+                && canAbilityTarget(attacker, victim)
                 && Math.random() < Math.max(0.0, Math.min(1.0, getConfig().getDouble("pyro.burning-touch-chance", 0.25)))) {
             int burnTicks = Math.max(1, getConfig().getInt("pyro.burning-touch-seconds", 3)) * 20;
             victim.setFireTicks(Math.max(victim.getFireTicks(), burnTicks));
