@@ -554,27 +554,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         inventory.setItem(12, traderOffer("FRAGMENT", "&dAnomaly Fragments x5", Material.DIAMOND_BLOCK, 16, 5));
         inventory.setItem(14, traderOffer("CRYSTAL", "&bVoid Crystals x2", Material.NETHERITE_INGOT, 8, 2));
         inventory.setItem(16, traderOffer("CORE", "&6Ancient Core", Material.NETHERITE_INGOT, 8, 1));
-        int stage2Cost = getConfig().getInt("settings.trader.stage-2-upgrader-cost", 0);
-        int stage3Cost = getConfig().getInt("settings.trader.stage-3-upgrader-cost", 0);
-        if (stage2Cost > 0) inventory.setItem(21, traderOffer("UPGRADER_2", "&dStage 2 Anomaly Upgrader",
-                parseTraderMaterial("settings.trader.stage-2-upgrader-material", "NETHERITE_INGOT"), stage2Cost, 1));
-        else inventory.setItem(21, traderUnavailable("&dStage 2 Anomaly Upgrader"));
-        if (stage3Cost > 0) inventory.setItem(23, traderOffer("UPGRADER_3", "&5Stage 3 Anomaly Upgrader",
-                parseTraderMaterial("settings.trader.stage-3-upgrader-material", "NETHERITE_INGOT"), stage3Cost, 1));
-        else inventory.setItem(23, traderUnavailable("&5Stage 3 Anomaly Upgrader"));
         player.openInventory(inventory);
-    }
-    private Material parseTraderMaterial(String path, String fallback) {
-        Material material = Material.matchMaterial(getConfig().getString(path, fallback));
-        return material == null ? Material.matchMaterial(fallback) : material;
-    }
-    private org.bukkit.inventory.ItemStack traderUnavailable(String name) {
-        org.bukkit.inventory.ItemStack item = new org.bukkit.inventory.ItemStack(Material.BARRIER);
-        var meta = item.getItemMeta();
-        meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
-        meta.setLore(List.of(ChatColor.RED + "No price configured by an administrator."));
-        item.setItemMeta(meta);
-        return item;
     }
     private org.bukkit.inventory.ItemStack traderOffer(String kind, String name, Material payment, int cost, int quantity) {
         org.bukkit.inventory.ItemStack item = customItem(kind);
@@ -619,14 +599,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "FRAGMENT" -> { payment = Material.DIAMOND_BLOCK; cost = 16; quantity = 5; }
             case "CRYSTAL" -> { payment = Material.NETHERITE_INGOT; cost = 8; quantity = 2; }
             case "CORE" -> { payment = Material.NETHERITE_INGOT; cost = 8; }
-            case "UPGRADER_2" -> {
-                payment = parseTraderMaterial("settings.trader.stage-2-upgrader-material", "NETHERITE_INGOT");
-                cost = getConfig().getInt("settings.trader.stage-2-upgrader-cost", 0);
-            }
-            case "UPGRADER_3" -> {
-                payment = parseTraderMaterial("settings.trader.stage-3-upgrader-material", "NETHERITE_INGOT");
-                cost = getConfig().getInt("settings.trader.stage-3-upgrader-cost", 0);
-            }
+            case "UPGRADER_2", "UPGRADER_3" -> { return; }
             default -> { return; }
         }
         if (!getConfig().getBoolean("settings.trader.enabled", true)) { tell(player, "&cThe Trader is disabled."); return; }
