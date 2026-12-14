@@ -40,6 +40,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Set<UUID> abilityDamageCasters = new HashSet<>();
     private final Set<UUID> shieldProcessing = new HashSet<>();
     private final Set<UUID> rollingPlayers = new HashSet<>();
+    private final Map<UUID, org.bukkit.scheduler.BukkitTask> rollTasks = new HashMap<>();
     private final ExecutorService storageExecutor = Executors.newSingleThreadExecutor(task -> { Thread thread = new Thread(task, "AnomalySMP-Storage"); thread.setDaemon(true); return thread; });
     private File dataFile;
     private File trustFile;
@@ -158,6 +159,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void assign(Player p, String type) {
         PlayerData d = profile(p.getUniqueId());
+        org.bukkit.scheduler.BukkitTask activeRoll = rollTasks.remove(p.getUniqueId());
+        if (activeRoll != null) activeRoll.cancel();
+        rollingPlayers.remove(p.getUniqueId());
         d.anomaly = type.toUpperCase(Locale.ROOT); d.stage = 1; d.kills = 0; d.deaths = 0;
         d.slots.clear(); d.abilityCooldowns.clear(); d.staticCharged = false; d.pendingReroll = false; d.chargeStartedAt = System.currentTimeMillis();
         updateVoidAttributes(p);
@@ -186,9 +190,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         new org.bukkit.scheduler.BukkitRunnable() {
             int frame = 0;
             @Override public void run() {
-                if (!player.isOnline()) { rollingPlayers.remove(id); cancel(); return; }
+                if (!player.isOnline()) { rollingPlayers.remove(id); rollTasks.remove(id); cancel(); return; }
                 if (frame >= 8) {
-                    rollingPlayers.remove(id);
+                    rollingPlayers.remove(id); rollTasks.remove(id);
                     assign(player, randomAnomaly(profile(id).anomaly));
                     player.sendTitle(ChatColor.DARK_PURPLE + "ANOMALY", ChatColor.LIGHT_PURPLE + "Your fate is sealed", 2, 35, 10);
                     cancel(); return;
@@ -199,7 +203,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, .45f, 1.0f + frame * .12f);
                 frame++;
             }
-        }.runTaskTimer(this, 0L, 5L);
+        };
+        rollTasks.put(id, new org.bukkit.scheduler.BukkitRunnable() {
+            int frame = 0;
+            @Override public void run() { }
+        }.runTaskTimer(this, 0L, 5L));
     }
     private void beginReroll(Player player) {
         PlayerData d = profile(player.getUniqueId());
