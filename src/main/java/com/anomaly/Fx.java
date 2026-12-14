@@ -184,9 +184,10 @@ final class Fx {
             public void run() {
                 t++;
                 double r = maxRadius * t / total;
-                int points = particleCount(Math.max(8, (int) (r * 9.0)),8);
+                boolean addOutward = outward != null && t % 2 == 0;
+                int points = particleCount(Math.max(8, (int) (r * 9.0)), addOutward ? 4 : 8);
                 ring(c, r, points, 0.12, t * 0.25, from, to, 1.35f);
-                if (outward != null && t % 2 == 0) outwardRing(outward, c.clone().add(0, 0.15, 0), Math.max(8, points / 2), 0.12);
+                if (addOutward) outwardRing(outward, c.clone().add(0, 0.15, 0), 4, 0.12);
                 if (t >= total) cancel();
             }
         }, 1L);
