@@ -49,6 +49,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Set<String> voidDomainProtectedBlocks = new HashSet<>();
     private org.bukkit.scheduler.BukkitTask voidDomainTask;
     private boolean voidDomainActive = false;
+    private World voidDomainWorld;
+    private int voidDomainMinX, voidDomainMaxX, voidDomainMinY, voidDomainMaxY, voidDomainMinZ, voidDomainMaxZ;
     private final Map<UUID, org.bukkit.scheduler.BukkitTask> rollTasks = new HashMap<>();
     private final ExecutorService storageExecutor = Executors.newSingleThreadExecutor(task -> { Thread thread = new Thread(task, "AnomalySMP-Storage"); thread.setDaemon(true); return thread; });
     private File dataFile;
@@ -755,6 +757,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             return;
         }
         voidDomainActive = true;
+        voidDomainWorld = world;
+        voidDomainMinX = minX; voidDomainMaxX = maxX;
+        voidDomainMinY = minY; voidDomainMaxY = maxY;
+        voidDomainMinZ = minZ; voidDomainMaxZ = maxZ;
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
@@ -793,6 +799,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         voidDomainProtectedBlocks.clear();
         boolean wasActive = voidDomainActive;
         voidDomainActive = false;
+        voidDomainWorld = null;
         if (wasActive) {
             for (Player player : Bukkit.getOnlinePlayers()) {
                 spawnParticle(Particle.REVERSE_PORTAL, player.getLocation().add(0, 1, 0), 24, .35, .6, .35, .05);
@@ -803,6 +810,25 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @EventHandler
     public void onVoidDomainBlockBreak(BlockBreakEvent event) {
         if (voidDomainProtectedBlocks.contains(domainBlockKey(event.getBlock()))) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onVoidDomainTeleport(org.bukkit.event.player.PlayerTeleportEvent event) {
+        if (!voidDomainActive || voidDomainWorld == null || event.getTo() == null) return;
+        Location from = event.getFrom();
+        if (!from.getWorld().equals(voidDomainWorld)
+                || from.getBlockX() <= voidDomainMinX || from.getBlockX() >= voidDomainMaxX
+                || from.getBlockY() <= voidDomainMinY || from.getBlockY() >= voidDomainMaxY
+                || from.getBlockZ() <= voidDomainMinZ || from.getBlockZ() >= voidDomainMaxZ) return;
+        Location to = event.getTo();
+        boolean remainsInside = to.getWorld().equals(voidDomainWorld)
+                && to.getBlockX() > voidDomainMinX && to.getBlockX() < voidDomainMaxX
+                && to.getBlockY() > voidDomainMinY && to.getBlockY() < voidDomainMaxY
+                && to.getBlockZ() > voidDomainMinZ && to.getBlockZ() < voidDomainMaxZ;
+        if (!remainsInside) {
+            event.setCancelled(true);
+            tell(event.getPlayer(), "&cThe Void Domain prevents you from teleporting outside.");
+        }
     }
 
     @EventHandler
