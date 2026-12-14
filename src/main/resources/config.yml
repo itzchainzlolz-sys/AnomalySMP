@@ -14,10 +14,10 @@ settings:
   abilities:
     void:
       void-collapse: { cooldown: 8, radius: 5.0, damage: 16.0, knockback: 0.9 }
-      void-step: { cooldown: 12, distance: 10.0 }
-      void-domain: { cooldown: 90, radius: 7, height: 9 }
+      void-step: { cooldown: 12, distance: 10.0, radius: 2.5, damage: 2.0 }
+      void-domain: { cooldown: 90, radius: 7, height: 9, damage: 2.0 }
     air:
-      air-dash: { cooldown: 8, speed: 1.55, ticks: 6 }
+      air-dash: { cooldown: 8, speed: 1.55, ticks: 6, damage: 4.0 }
       gale-burst: { cooldown: 18, radius: 6.0, damage: 18.0, knockback: 1.15 }
       tempest-slam: { cooldown: 35, launch-height: 2.65, radius: 5.0, damage: 30.0, knockback: 1.25 }
     pyro:
@@ -36,16 +36,16 @@ settings:
       crystal-arsenal: { cooldown: 22, crystals: 5, damage: 5.0 }
       glacial-cataclysm: { cooldown: 45, radius: 6.0, damage: 12.0 }
     earth:
-      stoneguard: { cooldown: 24, duration: 8 }
+      stoneguard: { cooldown: 24, duration: 8, radius: 2.5, damage: 2.0 }
       faultline: { cooldown: 18, range: 16, damage: 10.0 }
       titans-grasp: { cooldown: 45, radius: 4.0, damage: 18.0 }
     nature:
       seed-of-ruin: { cooldown: 14, duration: 8, radius: 5.0, damage: 3.0 }
-      verdant-sanctuary: { cooldown: 35, duration: 10, radius: 6.0, heal: 1.0 }
+      verdant-sanctuary: { cooldown: 35, duration: 10, radius: 6.0, heal: 1.0, damage: 2.0 }
       apex-bloom: { cooldown: 55, duration: 10, range: 12.0, damage: 4.0 }
     light:
-      revelation: { cooldown: 18, radius: 18.0, duration: 5 }
-      radiant-sanctuary: { cooldown: 40, duration: 8 }
+      revelation: { cooldown: 18, radius: 18.0, duration: 5, damage: 2.0 }
+      radiant-sanctuary: { cooldown: 40, duration: 8, damage: 2.0 }
       divine-reversal: { cooldown: 60, storage-cap: 24.0, shield-cap: 12.0 }
 
   air:
