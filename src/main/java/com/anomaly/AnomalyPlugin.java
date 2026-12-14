@@ -1413,8 +1413,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private boolean createVoidDomain(Player caster) {
         World world = caster.getWorld();
         Location origin = caster.getLocation().getBlock().getLocation();
-        int radius = Math.max(4, getConfig().getInt("settings.abilities.void.void-domain.radius", 7));
-        int height = Math.max(5, getConfig().getInt("settings.abilities.void.void-domain.height", 9));
+        int radius = Math.max(4, Math.min(8, getConfig().getInt("settings.abilities.void.void-domain.radius", 7)));
+        int height = Math.max(5, Math.min(16, getConfig().getInt("settings.abilities.void.void-domain.height", 9)));
         int minX = origin.getBlockX() - radius, maxX = origin.getBlockX() + radius;
         int minZ = origin.getBlockZ() - radius, maxZ = origin.getBlockZ() + radius;
         int minY = origin.getBlockY() - 1, maxY = minY + height - 1;
