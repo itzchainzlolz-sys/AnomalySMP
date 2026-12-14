@@ -2032,8 +2032,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     d.lightningShotsUsed = 0;
                 }
                 if (d.lightningShotsUsed >= maxShots) d.lightningShotsUsed = 0;
-                double range = Math.max(1.0, Math.min(64.0, finiteOr(getConfig().getDouble(path + ".range", 24.0), 24.0)));
-                double radius = Math.max(1.0, Math.min(32.0, finiteOr(getConfig().getDouble(path + ".radius", 3.5), 3.5)));
+                double range = Math.max(1.0, finiteOr(getConfig().getDouble(path + ".range", 24.0), 24.0));
+                double radius = Math.max(1.0, finiteOr(getConfig().getDouble(path + ".radius", 3.5), 3.5));
                 double configuredDamage = Math.max(0.0, finiteOr(getConfig().getDouble(path + ".damage", 24.0), 24.0));
                 Player aimedPlayer = rayTarget(p, range);
                 Block aimedBlock = p.getTargetBlockExact((int) Math.ceil(range));
@@ -2078,14 +2078,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                         ? p.getLocation().clone().add(safeLookDirection(p).multiply(8.0))
                         : aimedBlock.getLocation();
                 int count = Math.max(1, getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes", 5));
-                double r = Math.max(1.0, Math.min(32.0, finiteOr(getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius", 6.0), 6.0)));
+                double r = Math.max(1.0, finiteOr(getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius", 6.0), 6.0));
                 double dmg = finiteOr(getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage", 14.0), 14.0);
                 fx.thunderstormCloud(center,r);
                 for(int i=0;i<count;i++){Location at=center.clone().add((Math.random()-.5)*r*2,0,(Math.random()-.5)*r*2);p.getWorld().strikeLightningEffect(at);fx.strikeImpact(at,2.5);}
                 for (Player target : targetsAt(p, center, r)) damage(p, target, dmg);
                 playSound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, 1);}
             case "godstrike" -> {
-                double radius = Math.max(1.0, Math.min(32.0, finiteOr(getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0), 10.0)));
+                double radius = Math.max(1.0, finiteOr(getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0), 10.0));
                 int strikes = Math.max(1, Math.min(100, getConfig().getInt("settings.abilities.voltage.godstrike.strikes", 30)));
                 double strikeDamage = Math.max(0.0, finiteOr(getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 28.0), 28.0));
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.voltage.godstrike.cooldown", 90))) return;
