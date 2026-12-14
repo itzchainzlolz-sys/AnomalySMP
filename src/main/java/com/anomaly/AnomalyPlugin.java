@@ -154,9 +154,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             String right = abilityForInput(d, "right");
             String third = abilityForInput(d, "offhand");
             List<String> parts = new ArrayList<>();
-            if (left != null) parts.add("&fL: &d" + hudAbilityName(left) + " " + hudCooldown(d, left, now));
-            if (right != null) parts.add("&fR: &d" + hudAbilityName(right) + " " + hudCooldown(d, right, now));
-            if (third != null) parts.add("&fOFF: &d" + hudAbilityName(third) + " " + hudCooldown(d, third, now));
+            if (left != null) parts.add(hudCooldown(d, left, now));
+            if (right != null) parts.add(hudCooldown(d, right, now));
+            if (third != null) parts.add(hudCooldown(d, third, now));
             if (!parts.isEmpty()) {
                 String message = String.join(" &8| ", parts);
                 p.sendActionBar(Component.text(ChatColor.translateAlternateColorCodes('&', message)));
@@ -168,13 +168,6 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         long remaining = d.abilityCooldowns.getOrDefault(ability, 0L) - now;
         if (remaining <= 0L) return "&aREADY";
         return "&c" + ((remaining + 999L) / 1000L) + "s";
-    }
-
-    private String hudAbilityName(String ability) {
-        String[] words = ability.split("-");
-        StringJoiner name = new StringJoiner(" ");
-        for (String word : words) name.add(Character.toUpperCase(word.charAt(0)) + word.substring(1));
-        return name.toString();
     }
 
     private void tickPassives() {
@@ -1347,7 +1340,6 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double strikeDamage = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 7.0));
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.voltage.godstrike.cooldown", 90))) return;
                 Location center = p.getLocation().clone();
-                Set<UUID> alreadyHit = new HashSet<>();
                 tell(p, "&eGodstrike unleashed! Lightning barrage incoming.");
                 playSound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, 1);
 
@@ -1365,21 +1357,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                                         && !trusted(p.getUniqueId(), target.getUniqueId())
                                         && target.getLocation().distanceSquared(casterLocation) <= radiusSquared)
                                 .toList();
-                        List<Player> notYetHit = targets.stream()
-                                .filter(target -> !alreadyHit.contains(target.getUniqueId()))
-                                .toList();
-
                         Location strikeAt;
-                        if (!notYetHit.isEmpty()) {
-                            Player target = notYetHit.get(ThreadLocalRandom.current().nextInt(notYetHit.size()));
-                            alreadyHit.add(target.getUniqueId());
-                            strikeAt = target.getLocation().clone();
-                            center.getWorld().strikeLightningEffect(strikeAt);
-                            if (strikeDamage > 0) damage(p, target, strikeDamage);
-                        } else if (!targets.isEmpty()) {
+                        if (!targets.isEmpty()) {
                             Player target = targets.get(ThreadLocalRandom.current().nextInt(targets.size()));
                             strikeAt = target.getLocation().clone();
                             center.getWorld().strikeLightningEffect(strikeAt);
+                            if (strikeDamage > 0) damage(p, target, strikeDamage);
                         } else {
                             Location currentCenter = p.getLocation();
                             double angle = ThreadLocalRandom.current().nextDouble(Math.PI * 2.0);
@@ -1567,7 +1550,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
             } else if (args.length == 3) {
                 switch (sub) {
-                    case "give" -> suggestions.addAll(List.of("VOID", "VOLTAGE"));
+                    case "give" -> suggestions.addAll(List.of("VOID", "VOLTAGE", "AIR"));
                     case "upgrader" -> suggestions.addAll(List.of("2", "3"));
                     case "giveitem" -> suggestions.addAll(List.of("FRAGMENT", "CRYSTAL", "CORE", "REROLL", "UPGRADER_2", "UPGRADER_3"));
                     case "trust" -> Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName()));
