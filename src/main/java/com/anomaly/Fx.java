@@ -445,7 +445,7 @@ final class Fx {
                 for (int strand = 0; strand < 3; strand++) {
                     double a = t * 0.7 + strand * (Math.PI * 2.0 / 3.0);
                     Location at = c.clone().add(Math.cos(a) * r, -0.8 + t * 0.2, Math.sin(a) * r);
-                    blend(at, 2, 0.03, 0.03, 0.03, VOID_LIGHT, VOID_DARK, 1.3f);
+                    blend(at, 1, 0.03, 0.03, 0.03, VOID_LIGHT, VOID_DARK, 1.3f);
                     puff(Particle.REVERSE_PORTAL, at, 1, 0.02, 0.02, 0.02, 0.0);
                 }
                 if (t >= 12) cancel();
@@ -467,7 +467,7 @@ final class Fx {
             public void run() {
                 t++;
                 double r = Math.max(0.2, 1.5 - t * 0.28);
-                ring(old, r, 16, 0.1 + t * 0.3, t * 0.8, VOID_LIGHT, VOID_DARK, 1.2f);
+                ring(old, r, 8, 0.1 + t * 0.3, t * 0.8, VOID_LIGHT, VOID_DARK, 1.2f);
                 if (t >= 5) cancel();
             }
         }, 1L);
@@ -579,9 +579,9 @@ final class Fx {
     void airDashTrail(Location current, int tick) {
         if (!ok(current)) return;
         Location c = current.clone().add(0, 0.9, 0);
-        blend(c, 6, 0.3, 0.35, 0.3, AIR_WHITE, AIR_SKY, 1.3f);
-        puff(Particle.CLOUD, c, 6, 0.25, 0.3, 0.25, 0.02);
-        puff(Particle.WHITE_ASH, c, 5, 0.2, 0.25, 0.2, 0.01);
+        blend(c, 2, 0.3, 0.35, 0.3, AIR_WHITE, AIR_SKY, 1.3f);
+        puff(Particle.CLOUD, c, 2, 0.25, 0.3, 0.25, 0.02);
+        puff(Particle.WHITE_ASH, c, 2, 0.2, 0.25, 0.2, 0.01);
         for (int strand = 0; strand < 2; strand++) {
             double a = tick * 1.2 + strand * Math.PI;
             Location at = c.clone().add(Math.cos(a) * 0.7, Math.sin(a) * 0.5, Math.sin(a) * 0.7);
@@ -647,6 +647,7 @@ final class Fx {
                     double a = t * 0.8 + strand * Math.PI;
                     Location at = center.clone().add(Math.cos(a) * 1.0, t * 0.35, Math.sin(a) * 1.0);
                     blend(at, 2, 0.05, 0.05, 0.05, AIR_WHITE, AIR_SKY, 1.4f);
+                    puff(Particle.GUST,at,1,0,0,0,.01);
                 }
                 if (t >= 10) cancel();
             }
@@ -771,7 +772,7 @@ final class Fx {
     void thunderstormCloud(Location center, double radius) {
         if (!particlesOn() || !ok(center)) return;
         Location cloud = center.clone().add(0, 9.0, 0);
-        for (int i = 0; i < 70; i++) {
+        for (int i = 0; i < 24; i++) {
             double a = rnd() * Math.PI * 2.0;
             double r = Math.sqrt(rnd()) * radius;
             Location at = cloud.clone().add(Math.cos(a) * r, rnd(0.8), Math.sin(a) * r);
@@ -819,11 +820,11 @@ final class Fx {
         double length = Math.min(40.0, span.length());
         if (length < 0.1) return;
         Vector direction = span.clone().normalize();
-        for (double d = 0.0; d <= length; d += 0.35) {
+        for (double d = 0.0; d <= length; d += 2.0) {
             Location point = from.clone().add(direction.clone().multiply(d));
-            puff(Particle.FLAME, point, 5, 0.10, 0.10, 0.10, 0.015);
+            puff(Particle.FLAME, point, 1, 0.10, 0.10, 0.10, 0.015);
             if (((int) (d * 10)) % 3 == 0) {
-                blend(point, 2, 0.08, 0.08, 0.08, PYRO_GOLD, PYRO_RED, 1.25f);
+                blend(point, 1, 0.08, 0.08, 0.08, PYRO_GOLD, PYRO_RED, 1.25f);
                 puff(Particle.SMOKE, point, 1, 0.06, 0.06, 0.06, 0.01);
             }
         }
@@ -848,16 +849,16 @@ final class Fx {
             int tick = 0;
             @Override public void run() {
                 tick++;
-                for (int column = 0; column < 7; column++) {
+                for (int column = tick % 4; column < 7; column += 4) {
                     double angle = (Math.PI * 2.0 * column / 7.0) + tick * 0.12;
                     double distance = column == 0 ? 0.0 : radius * (0.35 + 0.08 * (column % 3));
                     Location base = origin.clone().add(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
                     double height = Math.max(0.2, (4.2 - tick * 0.35) * (column == 0 ? 1.0 : 0.72));
                     Location top = base.clone().add(0, height, 0);
-                    puff(Particle.FLAME, top, 8, 0.22, 0.28, 0.22, 0.04);
-                    puff(Particle.LAVA, top, 3, 0.16, 0.2, 0.16, 0.015);
-                    blend(top, 4, 0.22, 0.25, 0.22, PYRO_GOLD, PYRO_RED, 1.4f);
-                    puff(Particle.SMOKE, base.clone().add(0, height * 0.55, 0), 3, 0.18, 0.2, 0.18, 0.015);
+                    puff(Particle.FLAME, top, 1, 0.22, 0.28, 0.22, 0.04);
+                    puff(Particle.LAVA, top, 1, 0.16, 0.2, 0.16, 0.015);
+                    blend(top, 1, 0.22, 0.25, 0.22, PYRO_GOLD, PYRO_RED, 1.4f);
+                    puff(Particle.SMOKE, base.clone().add(0, height * 0.55, 0), 1, 0.18, 0.2, 0.18, 0.015);
                 }
                 if (tick == 3) shockwave(origin, radius, 7, PYRO_GOLD, PYRO_RED, Particle.FLAME);
                 if (tick >= 9) cancel();
@@ -889,11 +890,11 @@ final class Fx {
                     double angle = tick * 0.55 + i * Math.PI / 2.0;
                     Location ember = origin.clone().add(Math.cos(angle) * currentRadius, 0.5 + tick * 0.28,
                             Math.sin(angle) * currentRadius);
-                    blend(ember, 3, 0.12, 0.18, 0.12, PYRO_GOLD, PYRO_RED, 1.35f);
-                    puff(Particle.FLAME, ember, 2, 0.12, 0.16, 0.12, 0.025);
+                    blend(ember, 1, 0.12, 0.18, 0.12, PYRO_GOLD, PYRO_RED, 1.35f);
+                    puff(Particle.FLAME, ember, 1, 0.12, 0.16, 0.12, 0.025);
                 }
                 if (tick % 3 == 0) puff(Particle.SMOKE, origin.clone().add(0, tick * 0.18, 0),
-                        8, radius * 0.3, 0.15, radius * 0.3, 0.01);
+                        1, radius * 0.3, 0.15, radius * 0.3, 0.01);
                 if (tick >= 10) cancel();
             }
         }, 1L);
