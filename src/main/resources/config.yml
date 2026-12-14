@@ -15,7 +15,7 @@ settings:
     void:
       void-collapse: { cooldown: 8, radius: 5.0, damage: 4.0, knockback: 0.9 }
       void-step: { cooldown: 12, distance: 10.0 }
-      void-domain: { cooldown: 90, duration-seconds: 20, half-width: 4, half-height-up: 5, half-height-down: 1 }
+      void-domain: { cooldown: 90 }
     voltage:
       lightning-strike: { cooldown: 10, range: 24.0, radius: 3.5, damage: 4.0 }
       lightning-strike-plus: { cooldown: 10, range: 28.0, radius: 5.0, damage: 6.0 }
