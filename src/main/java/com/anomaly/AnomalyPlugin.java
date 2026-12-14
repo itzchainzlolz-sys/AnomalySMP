@@ -14,6 +14,11 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
@@ -31,8 +36,17 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Set<UUID> shieldProcessing = new HashSet<>();
     private File dataFile;
     private File trustFile;
+    private File traderFile;
+    private Location traderLocation;
+    private UUID traderUuid;
+    private final String traderTitle = ChatColor.DARK_PURPLE + "Anomaly Trader";
     private NamespacedKey itemKey;
     private NamespacedKey traderKey;
+
+    private static final class TraderHolder implements InventoryHolder {
+        private Inventory inventory;
+        @Override public Inventory getInventory() { return inventory; }
+    }
 
     private static final class PlayerData {
         String anomaly = "";
@@ -51,6 +65,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         traderKey = new NamespacedKey(this, "anomaly_trader");
         dataFile = new File(getDataFolder(), "players.yml");
         trustFile = new File(getDataFolder(), "trust.yml");
+        traderFile = new File(getDataFolder(), "trader.yml");
         loadData();
         loadTrusts();
         Objects.requireNonNull(getCommand("anomaly")).setExecutor(this);
@@ -58,10 +73,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getScheduler().runTaskTimer(this, this::saveAll, 1200L, 1200L);
         getServer().getScheduler().runTaskTimer(this, this::tickPassives, 20L, 20L);
+        loadTraderState();
+        getServer().getScheduler().runTaskLater(this, this::restoreTrader, 1L);
+        getServer().getScheduler().runTaskTimer(this, this::tickTraderEffects, 10L, 10L);
         getLogger().info("AnomalySMP enabled.");
     }
 
-    @Override public void onDisable() { saveAll(); saveTrusts(); }
+    @Override public void onDisable() { saveAll(); saveTrusts(); saveTraderState(traderUuid != null); }
 
     private PlayerData profile(UUID id) { return data.computeIfAbsent(id, k -> new PlayerData()); }
     private int requiredStage(String ability) {
@@ -252,6 +270,144 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(anomaly.equals("VOLTAGE"))return Set.of("lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike").contains(ability);
         return false;
     }
+    private void loadTraderState() {
+        if (!traderFile.exists()) return;
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(traderFile);
+        String worldName = y.getString("world");
+        World world = worldName == null ? null : Bukkit.getWorld(worldName);
+        if (world == null || !y.getBoolean("spawned", false)) return;
+        traderLocation = new Location(world, y.getDouble("x"), y.getDouble("y"), y.getDouble("z"),
+                (float) y.getDouble("yaw"), (float) y.getDouble("pitch"));
+        String uuid = y.getString("uuid");
+        if (uuid != null) try { traderUuid = UUID.fromString(uuid); } catch (IllegalArgumentException ignored) { traderUuid = null; }
+    }
+    private void saveTraderState(boolean spawned) {
+        if (traderFile == null) return;
+        YamlConfiguration y = new YamlConfiguration();
+        y.set("spawned", spawned && traderLocation != null);
+        if (traderLocation != null && traderLocation.getWorld() != null) {
+            y.set("world", traderLocation.getWorld().getName()); y.set("x", traderLocation.getX());
+            y.set("y", traderLocation.getY()); y.set("z", traderLocation.getZ());
+            y.set("yaw", traderLocation.getYaw()); y.set("pitch", traderLocation.getPitch());
+        }
+        if (traderUuid != null && spawned) y.set("uuid", traderUuid.toString());
+        try { getDataFolder().mkdirs(); y.save(traderFile); }
+        catch (IOException ex) { getLogger().severe("Could not save Trader location: " + ex.getMessage()); }
+    }
+    private void spawnTrader(Location location) {
+        if (location == null || location.getWorld() == null) return;
+        if (traderUuid != null) { Entity old = Bukkit.getEntity(traderUuid); if (old != null) old.remove(); }
+        Villager villager = location.getWorld().spawn(location, Villager.class, v -> {
+            v.setAI(false); v.setInvulnerable(true); v.setCollidable(false); v.setPersistent(true);
+            v.setRemoveWhenFarAway(false); v.setCanPickupItems(false); v.setSilent(true);
+            v.setProfession(Villager.Profession.CLERIC); v.setVillagerLevel(5);
+            v.setCustomName(ChatColor.DARK_PURPLE + "Anomaly Trader"); v.setCustomNameVisible(true);
+            v.getPersistentDataContainer().set(traderKey, PersistentDataType.BYTE, (byte) 1);
+        });
+        traderUuid = villager.getUniqueId(); traderLocation = villager.getLocation().clone(); saveTraderState(true);
+    }
+    private void restoreTrader() {
+        if (traderLocation == null) return;
+        if (traderUuid != null) { Entity existing = Bukkit.getEntity(traderUuid); if (existing instanceof Villager v && v.isValid()) return; }
+        spawnTrader(traderLocation);
+    }
+    private void removeTrader() {
+        if (traderUuid != null) { Entity entity = Bukkit.getEntity(traderUuid); if (entity != null) entity.remove(); }
+        traderUuid = null; saveTraderState(false);
+    }
+    private boolean isTrader(Entity entity) {
+        return entity.getPersistentDataContainer().has(traderKey, PersistentDataType.BYTE);
+    }
+    private void tickTraderEffects() {
+        if (traderUuid == null) return;
+        Entity entity = Bukkit.getEntity(traderUuid);
+        if (!(entity instanceof Villager villager) || !villager.isValid()) return;
+        villager.setVelocity(new Vector(0, 0, 0));
+        Location center = villager.getLocation().add(0, 1.1, 0);
+        center.getWorld().spawnParticle(Particle.PORTAL, center, 5, .45, .6, .45, .02);
+        center.getWorld().spawnParticle(Particle.WITCH, center, 2, .35, .5, .35, .01);
+    }
+    private void openTrader(Player player) {
+        TraderHolder holder = new TraderHolder();
+        Inventory inventory = Bukkit.createInventory(holder, 27, traderTitle);
+        holder.inventory = inventory;
+        inventory.setItem(11, traderOffer("REROLL", "&5Anomaly Reroll Token", getConfig().getDouble("settings.trader.reroll-token-price", 2500), getConfig().getInt("settings.trader.reroll-token-fragments", 0)));
+        inventory.setItem(13, traderOffer("UPGRADER_2", "&dStage 2 Anomaly Upgrader", getConfig().getDouble("settings.trader.stage-2-price", 4000), getConfig().getInt("settings.trader.stage-2-fragments", 10)));
+        inventory.setItem(15, traderOffer("UPGRADER_3", "&5Stage 3 Anomaly Upgrader", getConfig().getDouble("settings.trader.stage-3-price", 10000), getConfig().getInt("settings.trader.stage-3-fragments", 25)));
+        player.openInventory(inventory);
+    }
+    private org.bukkit.inventory.ItemStack traderOffer(String kind, String name, double price, int fragments) {
+        org.bukkit.inventory.ItemStack item = customItem(kind);
+        var meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
+        meta.setLore(List.of(ChatColor.GRAY + "Price: " + ChatColor.GOLD + String.format(Locale.US, "%.2f", price) + " Gold",
+                ChatColor.GRAY + "Anomaly Fragments: " + ChatColor.LIGHT_PURPLE + fragments,
+                ChatColor.YELLOW + "Click to purchase"));
+        item.setItemMeta(meta); return item;
+    }
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Object vaultEconomy() {
+        try { Class<?> type = Class.forName("net.milkbowl.vault.economy.Economy"); return Bukkit.getServicesManager().load((Class) type); }
+        catch (ReflectiveOperationException | LinkageError ex) { return null; }
+    }
+    private boolean withdrawGold(Player player, double amount) {
+        if (amount <= 0) return true;
+        Object economy = vaultEconomy(); if (economy == null) return false;
+        try {
+            Class<?> type = Class.forName("net.milkbowl.vault.economy.Economy");
+            Object response = type.getMethod("withdrawPlayer", OfflinePlayer.class, double.class).invoke(economy, player, amount);
+            return (boolean) response.getClass().getMethod("transactionSuccess").invoke(response);
+        } catch (ReflectiveOperationException ex) { getLogger().warning("Vault withdrawal failed: " + ex.getMessage()); return false; }
+    }
+    private boolean hasCustomItems(Player player, String kind, int amount) {
+        int found = 0;
+        for (org.bukkit.inventory.ItemStack stack : player.getInventory().getContents()) {
+            if (stack == null || !stack.hasItemMeta()) continue;
+            String id = stack.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
+            if (kind.equals(id)) found += stack.getAmount();
+        }
+        return found >= amount;
+    }
+    private void consumeCustomItems(Player player, String kind, int amount) {
+        for (int slot = 0; slot < player.getInventory().getSize() && amount > 0; slot++) {
+            org.bukkit.inventory.ItemStack stack = player.getInventory().getItem(slot);
+            if (stack == null || !stack.hasItemMeta()) continue;
+            String id = stack.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
+            if (!kind.equals(id)) continue;
+            int take = Math.min(amount, stack.getAmount()); amount -= take;
+            if (take == stack.getAmount()) player.getInventory().setItem(slot, null); else stack.setAmount(stack.getAmount() - take);
+        }
+    }
+    private void purchaseTraderItem(Player player, String kind) {
+        String base = kind.equals("REROLL") ? "reroll-token" : kind.equals("UPGRADER_2") ? "stage-2" : "stage-3";
+        double price = getConfig().getDouble("settings.trader." + base + "-price", kind.equals("REROLL") ? 2500 : kind.equals("UPGRADER_2") ? 4000 : 10000);
+        int fragments = getConfig().getInt("settings.trader." + base + "-fragments", 0);
+        if (!getConfig().getBoolean("settings.trader.enabled", true)) { tell(player, "&cThe Trader is disabled."); return; }
+        if (fragments > 0 && !hasCustomItems(player, "FRAGMENT", fragments)) { tell(player, "&cYou need " + fragments + " Anomaly Fragments."); return; }
+        if (vaultEconomy() == null) { tell(player, "&cPurchases require Vault and a compatible economy plugin."); return; }
+        if (!withdrawGold(player, price)) { tell(player, "&cYou do not have enough Gold or the payment failed."); return; }
+        if (fragments > 0) consumeCustomItems(player, "FRAGMENT", fragments);
+        Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(customItem(kind));
+        leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+        tell(player, "&aPurchase successful!");
+        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, .8f, 1.3f);
+        player.getWorld().spawnParticle(Particle.WITCH, player.getLocation().add(0, 1, 0), 25, .4, .5, .4, .05);
+    }
+    @EventHandler public void onTraderInteract(PlayerInteractEntityEvent e) {
+        if (!isTrader(e.getRightClicked())) return;
+        e.setCancelled(true);
+        if (!getConfig().getBoolean("settings.trader.enabled", true)) { tell(e.getPlayer(), "&cThe Trader is disabled."); return; }
+        openTrader(e.getPlayer());
+    }
+    @EventHandler public void onTraderDamage(org.bukkit.event.entity.EntityDamageEvent e) { if (isTrader(e.getEntity())) e.setCancelled(true); }
+    @EventHandler public void onTraderInventoryClick(InventoryClickEvent e) {
+        if (!(e.getView().getTopInventory().getHolder() instanceof TraderHolder)) return;
+        e.setCancelled(true);
+        if (!(e.getWhoClicked() instanceof Player player) || e.getClickedInventory() != e.getView().getTopInventory()) return;
+        switch (e.getRawSlot()) { case 11 -> purchaseTraderItem(player, "REROLL"); case 13 -> purchaseTraderItem(player, "UPGRADER_2"); case 15 -> purchaseTraderItem(player, "UPGRADER_3"); default -> { } }
+    }
+    @EventHandler public void onTraderInventoryDrag(InventoryDragEvent e) { if (e.getView().getTopInventory().getHolder() instanceof TraderHolder) e.setCancelled(true); }
+
     private void cast(Player p, String ability) {
         PlayerData d = profile(p.getUniqueId());
         if (d.anomaly.isBlank()) { tell(p, "&cYou do not have an Anomaly."); return; }
@@ -397,7 +553,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long seconds=Math.max(0,Long.parseLong(args[2]));long end=System.currentTimeMillis()+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
             case "ability"->{if(args.length<4){tell(sender,"&cUsage: /anomaly ability <player> <slot> <ability>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int slot=Integer.parseInt(args[2]);String ability=args[3].toLowerCase(Locale.ROOT).replace('_','-');PlayerData d=profile(t.getUniqueId());if(slot<1||slot>3||!abilityAllowed(d.anomaly,ability)){tell(sender,"&cInvalid slot or ability for that player's Anomaly.");return true;}d.slots.put(slot,ability);saveAll();tell(sender,"&aEquipped "+ability+" in slot "+slot+" for "+t.getName()+".");}catch(NumberFormatException ex){tell(sender,"&cSlot must be 1, 2, or 3.");}}
             case "reload"->{reloadConfig();tell(sender,"&aConfiguration reloaded.");for(Player online:Bukkit.getOnlinePlayers())updateVoidAttributes(online);}
-            case "trader"->{tell(sender,"&cTrader GUI is not available in this initial commit yet.");}
+            case "trader"->{if(args.length<2){tell(sender,"&cUsage: /anomaly trader <spawn|remove|respawn>");return true;}switch(args[1].toLowerCase(Locale.ROOT)){case "spawn"->{if(!(sender instanceof Player p)){tell(sender,"&cOnly a player can choose the Trader spawn location.");return true;}spawnTrader(p.getLocation());tell(sender,"&aAnomaly Trader spawned.");}case "remove"->{removeTrader();tell(sender,"&aAnomaly Trader removed. Its saved location is kept.");}case "respawn"->{if(traderLocation==null){tell(sender,"&cNo saved Trader location. Use /anomaly trader spawn first.");return true;}spawnTrader(traderLocation);tell(sender,"&aAnomaly Trader respawned.");}default->tell(sender,"&cUsage: /anomaly trader <spawn|remove|respawn>");}}
             default -> tell(sender,"&cUnknown command. Use /anomaly.");
         }return true;
     }
@@ -426,6 +582,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @Override public List<String> onTabComplete(CommandSender s,Command c,String a,String[] args) {
         if(args.length==1)return List.of("roll","rollall","cast","castslot","equip","abilities","trust","give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem","trader","reload").stream().filter(x->x.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
         if(args.length==2&&args[0].equalsIgnoreCase("cast"))return List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike");
+        if(args.length==2&&args[0].equalsIgnoreCase("trader"))return List.of("spawn","remove","respawn");
         if(args.length==3&&args[0].equalsIgnoreCase("equip"))return List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike");
         if(args.length==2&&Set.of("give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem","ability").contains(args[0].toLowerCase(Locale.ROOT)))return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
         if(args.length==3&&args[0].equalsIgnoreCase("ability"))return List.of("1","2","3");
