@@ -317,8 +317,18 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         for(int i=0;i<armor.length;i++) if(isAnomalyItem(armor[i])) armor[i]=null;
         player.getInventory().setArmorContents(armor);
         if(isAnomalyItem(player.getInventory().getItemInOffHand())) player.getInventory().setItemInOffHand(null);
-        Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(customItem(anomalyItemKind(anomaly)));
-        if (!leftovers.isEmpty()) tell(player, "&cYour Anomaly is assigned, but your inventory is full. Make room for its Anomaly item.");
+        org.bukkit.inventory.ItemStack anomalyItem=customItem(anomalyItemKind(anomaly));
+        Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(anomalyItem);
+        if (!leftovers.isEmpty()) {
+            int slot=player.getInventory().getHeldItemSlot();
+            org.bukkit.inventory.ItemStack displaced=player.getInventory().getItem(slot);
+            if(displaced!=null&&!displaced.getType().isAir()) {
+                Map<Integer,org.bukkit.inventory.ItemStack> remaining=player.getInventory().addItem(displaced);
+                remaining.values().forEach(extra->player.getWorld().dropItemNaturally(player.getLocation(),extra));
+            }
+            player.getInventory().setItem(slot,anomalyItem);
+            tell(player, "&eYour inventory was full, so your Anomaly item was placed in your selected hotbar slot.");
+        }
     }
 
     private String randomAnomaly(String avoid) {
@@ -495,7 +505,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onAnomalyItemFrame(PlayerItemFrameChangeEvent event) {
-        if(isAnomalyItem(event.getItemStack())) event.setCancelled(true);
+        if(isAnomalyItem(event.getItemStack())||isAnomalyItem(event.getItemFrame().getItem())) event.setCancelled(true);
     }
 
     @EventHandler(priority=EventPriority.HIGHEST)
@@ -748,7 +758,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void activateInput(Player p, String input) {
         PlayerData d = profile(p.getUniqueId());
-        if (d.anomaly.isBlank()) return;
+        if (d.anomaly.isBlank() || debounceAbility(p)) return;
         EquipmentSlot requiredHand = input.equals("offhand") ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND;
         if (!isHoldingMatchingAnomaly(p, requiredHand)) {
             tell(p, input.equals("offhand")
