@@ -737,8 +737,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location center = target.getLocation().add(0, 1, 0);
                 Particle.DustOptions voidPurple = new Particle.DustOptions(Color.fromRGB(105, 0, 190), 2.2f);
                 Particle.DustOptions voidBlack = new Particle.DustOptions(Color.fromRGB(12, 5, 20), 2.0f);
-                spawnParticle(Particle.DUST, center, 220, 1.35, 1.15, 1.35, 0, voidPurple);
-                spawnParticle(Particle.DUST, center, 220, 1.35, 1.15, 1.35, 0, voidBlack);
+                if (center.getWorld() != null && getConfig().getBoolean("settings.effects.particles-enabled", true)) {
+                    center.getWorld().spawnParticle(Particle.DUST, center, 220, 1.35, 1.15, 1.35, 0, voidPurple);
+                    center.getWorld().spawnParticle(Particle.DUST, center, 220, 1.35, 1.15, 1.35, 0, voidBlack);
+                }
                 damage(p, target, damageAmount);
                 Vector outward = target.getLocation().toVector().subtract(p.getLocation().toVector());
                 if (outward.lengthSquared() > 0.0001) target.setVelocity(outward.normalize().multiply(knockback).setY(0.25));
