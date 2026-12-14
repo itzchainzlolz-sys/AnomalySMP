@@ -1364,10 +1364,15 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     tell(p, "&cAim at an enemy player within " + (int) range + " blocks to use Lightning Strike.");
                     return;
                 }
-                Location hit = target.getLocation().clone().add(0, 1, 0);
-                spawnParticle(Particle.ELECTRIC_SPARK, hit, 100, .65, .8, .65, .14);
-                spawnParticle(Particle.FLASH, hit, 1);
-                p.getWorld().strikeLightningEffect(hit);
+                Location hit = target.getLocation().clone();
+                hit.setX(Math.floor(hit.getX()) + 0.5);
+                hit.setZ(Math.floor(hit.getZ()) + 0.5);
+                hit.setY(Math.floor(hit.getY()));
+                spawnParticle(Particle.ELECTRIC_SPARK, hit.clone().add(0, 1, 0), 100, .45, .8, .45, .12);
+                spawnParticle(Particle.FLASH, hit.clone().add(0, 1, 0), 1);
+                // Spawn a real lightning bolt at the target rather than only the cosmetic effect.
+                p.getWorld().strikeLightning(hit);
+                target.setFireTicks(0);
                 damage(p, target, damageAmount);
                 playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.0f);
                 d.lightningShotsUsed++;
