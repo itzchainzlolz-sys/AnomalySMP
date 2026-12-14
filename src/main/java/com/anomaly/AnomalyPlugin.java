@@ -88,6 +88,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         getServer().getScheduler().runTaskTimer(this, this::tickPassives, 20L, 20L);
         loadTraderState();
         getServer().getScheduler().runTaskLater(this, this::restoreTrader, 1L);
+        getServer().getScheduler().runTaskLater(this, () -> Bukkit.getOnlinePlayers().forEach(this::updateVoidAttributes), 1L);
         getServer().getScheduler().runTaskTimer(this, this::tickTraderEffects, 10L, 10L);
         getLogger().info("AnomalySMP enabled.");
     }
@@ -218,12 +219,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (!vd.anomaly.isBlank()) {
             vd.deaths++;
             int threshold = Math.max(1, getConfig().getInt("settings.deaths-to-regress", 5));
-            if (vd.deaths >= threshold && vd.stage > 1) {
-                vd.stage--; vd.deaths = 0;
-                updateVoidAttributes(victim);
-                victim.sendMessage(msg("&cYour Anomaly regressed to Stage " + vd.stage + "."));
-                victim.getWorld().spawnParticle(Particle.SMOKE, victim.getLocation(), 35, .8, .5, .8, .04);
-                victim.getWorld().playSound(victim.getLocation(), Sound.ENTITY_WITHER_HURT, .7f, .7f);
+            if (vd.deaths >= threshold) {
+                if (vd.stage > 1) {
+                    vd.stage--; updateVoidAttributes(victim);
+                    victim.sendMessage(msg("&cYour Anomaly regressed to Stage " + vd.stage + "."));
+                    victim.getWorld().spawnParticle(Particle.SMOKE, victim.getLocation(), 35, .8, .5, .8, .04);
+                    victim.getWorld().playSound(victim.getLocation(), Sound.ENTITY_WITHER_HURT, .7f, .7f);
+                }
+                vd.deaths = 0;
             }
         }
         Player killer = victim.getKiller();
@@ -255,42 +258,46 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private boolean trusted(UUID a, UUID b) { return trusts.getOrDefault(a, Set.of()).contains(b) && trusts.getOrDefault(b, Set.of()).contains(a); }
     @EventHandler public void onDamage(EntityDamageByEntityEvent e) {
-        if (!(e.getEntity() instanceof Player victim)) return;
+        if (!(e.getEntity() instanceof LivingEntity victimEntity)) return;
+        Player victim = victimEntity instanceof Player player ? player : null;
         Player attacker = resolvePlayerAttacker(e.getDamager());
         if (attacker == null) return;
-        if (getConfig().getBoolean("settings.trust.enabled", true)
+        if (victim != null && getConfig().getBoolean("settings.trust.enabled", true)
                 && getConfig().getBoolean("settings.trust.protect-all-pvp", true)
                 && trusted(attacker.getUniqueId(), victim.getUniqueId())) { e.setCancelled(true); return; }
-        PlayerData victimData = profile(victim.getUniqueId());
-        if (victimData.anomaly.equals("VOLTAGE") && victimData.stage >= 2
-                && System.currentTimeMillis() >= victimData.shieldReadyAt
-                && !shieldProcessing.contains(victim.getUniqueId())) {
-            victimData.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
-            double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("voltage.arc-shield-reduction", .5)));
-            e.setDamage(e.getDamage() * (1.0 - reduction));
-            double shock = Math.max(0, getConfig().getDouble("voltage.arc-shield-shock-damage", 1.5));
-            victim.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 28, .55, .6, .55, .08);
-            victim.getWorld().playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
-            if (shock > 0 && !attacker.equals(victim)) {
-                shieldProcessing.add(victim.getUniqueId()); shieldProcessing.add(attacker.getUniqueId());
-                try { attacker.damage(shock, victim); } finally { shieldProcessing.remove(victim.getUniqueId()); shieldProcessing.remove(attacker.getUniqueId()); }
+        if (victim != null) {
+            PlayerData victimData = profile(victim.getUniqueId());
+            if (victimData.anomaly.equals("VOLTAGE") && victimData.stage >= 2
+                    && System.currentTimeMillis() >= victimData.shieldReadyAt
+                    && !shieldProcessing.contains(victim.getUniqueId())) {
+                victimData.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
+                double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("voltage.arc-shield-reduction", .5)));
+                e.setDamage(e.getDamage() * (1.0 - reduction));
+                double shock = Math.max(0, getConfig().getDouble("voltage.arc-shield-shock-damage", 1.5));
+                victim.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 28, .55, .6, .55, .08);
+                victim.getWorld().playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
+                if (shock > 0 && !attacker.equals(victim)) {
+                    shieldProcessing.add(victim.getUniqueId()); shieldProcessing.add(attacker.getUniqueId());
+                    try { attacker.damage(shock, victim); }
+                    finally { shieldProcessing.remove(victim.getUniqueId()); shieldProcessing.remove(attacker.getUniqueId()); }
+                }
             }
         }
         PlayerData attackerData = profile(attacker.getUniqueId());
         if (attackerData.anomaly.equals("VOLTAGE") && attackerData.staticCharged) {
             e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("voltage.static-charge-bonus-damage", 2.0)));
             attackerData.staticCharged = false; attackerData.chargeStartedAt = System.currentTimeMillis();
-            attacker.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation(), 20, .35, .5, .35, .06);
+            attacker.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, victimEntity.getLocation(), 20, .35, .5, .35, .06);
         }
         if (attackerData.anomaly.equals("VOID") && attackerData.stage >= 3
                 && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("void.dark-matter-chance", .12)))) {
             e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("void.dark-matter-bonus-damage", 2.0)));
-            attacker.getWorld().spawnParticle(Particle.REVERSE_PORTAL, victim.getLocation(), 18, .35, .5, .35, .04);
+            attacker.getWorld().spawnParticle(Particle.REVERSE_PORTAL, victimEntity.getLocation(), 18, .35, .5, .35, .04);
         }
         if (abilityDamageCasters.contains(attacker.getUniqueId()) && attackerData.anomaly.equals("VOLTAGE") && attackerData.stage >= 3
                 && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("voltage.overload-chance", .15)))) {
             e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("voltage.overload-bonus-damage", 2.0)));
-            victim.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation(), 30, .5, .6, .5, .08);
+            victimEntity.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, victimEntity.getLocation(), 30, .5, .6, .5, .08);
         }
     }
     private Player resolvePlayerAttacker(Entity source) {
