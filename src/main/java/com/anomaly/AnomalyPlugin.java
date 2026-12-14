@@ -207,12 +207,16 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         return kind != null && Set.of("ANOMALY_VOID", "ANOMALY_VOLTAGE", "ANOMALY_AIR").contains(kind);
     }
 
-    private boolean isHoldingMatchingAnomaly(Player player) {
+    private boolean isHoldingMatchingAnomaly(Player player, EquipmentSlot hand) {
         PlayerData d = profile(player.getUniqueId());
         if (d.anomaly.isBlank()) return false;
-        org.bukkit.inventory.ItemStack held = player.getInventory().getItemInMainHand();
+        org.bukkit.inventory.ItemStack held = hand == EquipmentSlot.OFF_HAND
+                ? player.getInventory().getItemInOffHand() : player.getInventory().getItemInMainHand();
         return isAnomalyItem(held) && anomalyItemKind(d.anomaly).equals(
                 held.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING));
+    }
+    private boolean isHoldingMatchingAnomaly(Player player) {
+        return isHoldingMatchingAnomaly(player, EquipmentSlot.HAND);
     }
 
     private void giveAnomalyItem(Player player, String anomaly) {
@@ -476,8 +480,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void activateInput(Player p, String input) {
         PlayerData d = profile(p.getUniqueId());
         if (d.anomaly.isBlank()) return;
-        if (!isHoldingMatchingAnomaly(p)) {
-            tell(p, "&cHold your matching Anomaly in your main hand to use abilities.");
+        EquipmentSlot requiredHand = input.equals("offhand") ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND;
+        if (!isHoldingMatchingAnomaly(p, requiredHand)) {
+            tell(p, input.equals("offhand")
+                    ? "&cPut your matching Anomaly in your offhand to use its third ability."
+                    : "&cHold your matching Anomaly in your main hand to use abilities.");
             return;
         }
         String ability = abilityForInput(d, input);
@@ -505,27 +512,24 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     @EventHandler public void onAbilityInteract(PlayerInteractEvent e) {
-        if (e.getHand() != EquipmentSlot.HAND || !e.getPlayer().isSneaking()) return;
-        if (!isHoldingMatchingAnomaly(e.getPlayer())) return;
+        if (e.getHand() != EquipmentSlot.HAND) return;
+        Player p = e.getPlayer();
         boolean left = e.getAction() == org.bukkit.event.block.Action.LEFT_CLICK_AIR
                 || e.getAction() == org.bukkit.event.block.Action.LEFT_CLICK_BLOCK;
-        boolean rightAir = e.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_AIR;
-        if (!left && !rightAir) return;
-        Player p = e.getPlayer();
-        if (profile(p.getUniqueId()).anomaly.isBlank()) return;
-        // Right-click abilities only use air input. Preserve item use and block interactions.
-        if (rightAir && itemHasRightClickUse(e.getItem())) return;
+        boolean right = e.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_AIR
+                || e.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK;
+        if (!left && !right) return;
+
+        // A matching Anomaly in the offhand reserves right-click for the third ability.
+        if (right && isHoldingMatchingAnomaly(p, EquipmentSlot.OFF_HAND)) {
+            e.setCancelled(true);
+            activateInput(p, "offhand");
+            return;
+        }
+        if (!isHoldingMatchingAnomaly(p, EquipmentSlot.HAND)) return;
+        if (right && itemHasRightClickUse(e.getItem())) return;
         e.setCancelled(true);
         activateInput(p, left ? "left" : "right");
-    }
-
-    @EventHandler public void onThirdAbilityAnomalyInteract(PlayerInteractEvent e) {
-        if (e.getHand() != EquipmentSlot.HAND || e.getPlayer().isSneaking()) return;
-        if (e.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_AIR) return;
-        Player p = e.getPlayer();
-        if (!isHoldingMatchingAnomaly(p)) return;
-        e.setCancelled(true);
-        activateInput(p, "offhand");
     }
 
     @EventHandler public void onInteract(PlayerInteractEvent e) {
