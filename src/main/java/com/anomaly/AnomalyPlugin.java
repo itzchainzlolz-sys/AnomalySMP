@@ -58,6 +58,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Map<UUID, Long> airDoubleJumpCooldowns = new HashMap<>();
     private final Map<UUID, Long> abilityDebounceNanos = new HashMap<>();
     private final Map<UUID, Integer> anomalyDeathSlots = new HashMap<>();
+    private final Map<UUID, Integer> anomalyCursorOrigins = new HashMap<>();
     private final Map<UUID, Set<org.bukkit.scheduler.BukkitTask>> playerAbilityTasks = new HashMap<>();
     private final Set<UUID> rollingPlayers = new HashSet<>();
     private final Map<UUID,Integer> rimebrandStacks = new HashMap<>();
@@ -449,7 +450,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler public void onQuit(PlayerQuitEvent e) {
         Player player=e.getPlayer(); UUID id=player.getUniqueId();
-        airDoubleJumpCooldowns.remove(id); abilityDebounceNanos.remove(id); anomalyDeathSlots.remove(id);
+        airDoubleJumpCooldowns.remove(id); abilityDebounceNanos.remove(id); anomalyDeathSlots.remove(id); anomalyCursorOrigins.remove(id);
         cancelPlayerAbilityTasks(id);
         if(player.getGameMode()!=GameMode.CREATIVE&&player.getGameMode()!=GameMode.SPECTATOR){player.setFlying(false);player.setAllowFlight(false);}
         if(profile(id).pendingReroll) finishReroll(player);
@@ -476,17 +477,38 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (isAnomalyItem(e.getItemDrop().getItemStack())) { e.setCancelled(true); tell(e.getPlayer(), "&cYour Anomaly cannot be dropped."); }
     }
     @EventHandler(priority=EventPriority.HIGHEST)
-    public void onAnomalyInventoryClick(InventoryClickEvent e) {
-        if(!(e.getWhoClicked() instanceof Player player)) return;
-        boolean current=isAnomalyItem(e.getCurrentItem()), cursor=isAnomalyItem(e.getCursor());
-        boolean hotbar=e.getHotbarButton()>=0 && isAnomalyItem(player.getInventory().getItem(e.getHotbarButton()));
-        if(!current&&!cursor&&!hotbar) return;
-        boolean offhandClick=e.getClickedInventory()==player.getInventory()&&e.getSlot()==40;
-        boolean allowedMoveToOffhand=offhandClick&&cursor&&!current&&!hotbar
-                && e.getAction()!=org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY
-                && e.getAction()!=org.bukkit.event.inventory.InventoryAction.HOTBAR_SWAP;
-        if(allowedMoveToOffhand) return;
-        e.setCancelled(true);
+    public void onAnomalyInventoryClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        boolean current = isAnomalyItem(event.getCurrentItem());
+        boolean cursor = isAnomalyItem(event.getCursor());
+        boolean hotbar = event.getHotbarButton() >= 0
+                && isAnomalyItem(player.getInventory().getItem(event.getHotbarButton()));
+        if (!current && !cursor && !hotbar) return;
+
+        boolean playerInventory = event.getClickedInventory() == player.getInventory();
+        boolean offhandClick = playerInventory && event.getSlot() == 40;
+
+        // Permit a normal left-click pickup so the player can then click the offhand slot.
+        // All other destinations are blocked except returning the cursor item to its origin.
+        if (playerInventory && current && !cursor && event.getSlot() != 40
+                && event.getAction() == org.bukkit.event.inventory.InventoryAction.PICKUP_ALL
+                && event.getCurrentItem().getAmount() == 1) {
+            anomalyCursorOrigins.put(player.getUniqueId(), event.getSlot());
+            return;
+        }
+        if (offhandClick && cursor && !current && !hotbar
+                && event.getAction() != org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY
+                && event.getAction() != org.bukkit.event.inventory.InventoryAction.HOTBAR_SWAP) {
+            anomalyCursorOrigins.remove(player.getUniqueId());
+            return;
+        }
+        Integer origin = anomalyCursorOrigins.get(player.getUniqueId());
+        if (playerInventory && cursor && !current && !hotbar && origin != null
+                && event.getSlot() == origin) {
+            anomalyCursorOrigins.remove(player.getUniqueId());
+            return;
+        }
+        event.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onAnomalyInventoryDrag(InventoryDragEvent e) {
