@@ -71,6 +71,24 @@ All commands below require `anomaly.admin`.
 - Ability cooldowns are tracked individually and are not reset by changing equipped slots.
 - Player progression, equipped slots, ability cooldowns, trust alliances, pending trust requests, and pending rerolls are saved.
 
+## Ability list
+
+| Anomaly | Stage | Active abilities |
+|---|---:|---|
+| VOID | 1 | Void Burst |
+| VOID | 2 | Void Burst+, Void Step |
+| VOID | 3 | Singularity Burst, Rift Walk, Black Hole |
+| VOLTAGE | 1 | Lightning Strike |
+| VOLTAGE | 2 | Lightning Strike+, Flash Dash |
+| VOLTAGE | 3 | Thunderstorm, Thunder Dash, Godstrike |
+
+VOID passives: Void Energy, Void Recovery, and Dark Matter. VOLTAGE passives: Static Charge, Arc Shield, and Overload.
+
+## Permissions
+
+- `anomaly.use` — player roller, ability, and trust commands (default: true).
+- `anomaly.admin` — assignment, item, progression, cooldown, Trader, and reload commands (default: op).
+
 ## Trader and crafting
 
 The Anomaly Trader is spawned with `/anomaly trader spawn`. Its protected villager and saved location persist across restarts. The GUI sells Reroll Tokens and Stage 2/3 Upgraders. Purchases require Vault plus a compatible economy provider and may also require Anomaly Fragments.
