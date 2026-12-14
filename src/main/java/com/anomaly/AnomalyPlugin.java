@@ -166,7 +166,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         return false;
     }
 
-    private org.bukkit.scheduler.BukkitTask trackPlayerAbilityTask(Player owner, org.bukkit.scheduler.BukkitTask task) {
+    org.bukkit.scheduler.BukkitTask trackPlayerAbilityTask(Player owner, org.bukkit.scheduler.BukkitTask task) {
         playerAbilityTasks.computeIfAbsent(owner.getUniqueId(), ignored -> new HashSet<>()).add(task);
         return task;
     }
@@ -317,6 +317,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private Player online(String name) { return Bukkit.getPlayerExact(name); }
 
     private void assign(Player p, String type) {
+        cancelPlayerAbilityTasks(p.getUniqueId());
         PlayerData d = profile(p.getUniqueId());
         org.bukkit.scheduler.BukkitTask activeRoll = rollTasks.remove(p.getUniqueId());
         if (activeRoll != null) activeRoll.cancel();
@@ -660,6 +661,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     vd.stage--; updateVoidAttributes(victim);
                     victim.sendMessage(msg(getConfig().getString("messages.stage-down", "&cYour Anomaly regressed to Stage %stage%.").replace("%stage%", String.valueOf(vd.stage))));
                     fx.stageDown(victim);
+                    cancelPlayerAbilityTasks(victimId);
                 }
                 vd.deaths = 0;
             }
@@ -740,7 +742,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("voltage.arc-shield-reduction", .5)));
                 e.setDamage(e.getDamage() * (1.0 - reduction));
                 double shock = Math.max(0, getConfig().getDouble("voltage.arc-shield-shock-damage", 2.0));
-                fx.arcShield(victim.getLocation().add(0, 1, 0));
+                fx.arcShield(victim, victim.getLocation().add(0, 1, 0));
                 playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
                 if (attacker != null && shock > 0 && !attacker.equals(victim)) {
                     shieldProcessing.add(victim.getUniqueId()); shieldProcessing.add(attacker.getUniqueId());
@@ -805,7 +807,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         d.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
         double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("voltage.arc-shield-reduction", .5)));
         e.setDamage(e.getDamage() * (1.0 - reduction));
-        fx.arcShield(victim.getLocation().add(0, 1, 0));
+        fx.arcShield(victim, victim.getLocation().add(0, 1, 0));
         playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
     }
 
