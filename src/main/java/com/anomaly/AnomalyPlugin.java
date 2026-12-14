@@ -163,7 +163,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (d.anomaly.equals("VOLTAGE") && d.stage >= 1 && d.voltageHitStacks > 0) {
             double perStack = Math.max(0, getConfig().getDouble("voltage.combo-speed-per-hit", .006));
             int maxStacks = Math.max(1, getConfig().getInt("voltage.combo-speed-max-stacks", 5));
-            double bonus = Math.min(.03, perStack * Math.min(d.voltageHitStacks, maxStacks));
+            double bonus = Math.min(.10, perStack * Math.min(d.voltageHitStacks, maxStacks));
             if (bonus > 0) speed.addModifier(new AttributeModifier(voltageKey, bonus, AttributeModifier.Operation.ADD_NUMBER));
         }
     }
