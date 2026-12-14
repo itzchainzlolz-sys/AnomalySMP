@@ -428,8 +428,8 @@ final class Fx {
         puff(Particle.SQUID_INK,center,18,0.45,0.5,0.45,0.04);
         puff(Particle.SCULK_SOUL,center,14,0.35,0.45,0.35,0.02);
         for(int i=0;i<8;i++){double a=Math.PI*2*i/8;Location edge=center.clone().add(Math.cos(a)*2.2,Math.sin(a)*0.8,Math.sin(a)*2.2);Vector inward=center.toVector().subtract(edge.toVector());if(inward.lengthSquared()>1.0E-8){inward.normalize();push(Particle.SQUID_INK,edge,inward.getX(),inward.getY(),inward.getZ(),0.22);}}
-        sphere(center, 1.8, 32, VOID_LIGHT, VOID_DARK, 1.4f);
-        if(particlesOn()&&plugin.isEnabled()) start(new BukkitRunnable(){int t=0;public void run(){t++;double radius=5.0*(1.0-(double)t/8.0);ring(ground,Math.max(.15,radius),8,0.08,t*.18,VOID_LIGHT,VOID_DARK,1.35f);if(t>=8)cancel();}},1L);
+        sphere(center, 1.8, 32, VOID_DARK, VOID_LIGHT, 1.4f);
+        if(particlesOn()&&plugin.isEnabled()) start(new BukkitRunnable(){int t=0;public void run(){t++;double radius=5.0*(1.0-(double)t/8.0);ring(ground,Math.max(.15,radius),4,0.08,t*.18,VOID_DARK,VOID_LIGHT,1.35f);if(t>=8)cancel();}},1L);
         sound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.35f, 1.4f);
         sound(center, Sound.BLOCK_RESPAWN_ANCHOR_DEPLETE, 0.8f, 0.6f);
         // Rising void vortex
@@ -442,10 +442,10 @@ final class Fx {
             public void run() {
                 t++;
                 double r = Math.max(0.2, 1.8 - t * 0.14);
-                for (int strand = 0; strand < 3; strand++) {
-                    double a = t * 0.7 + strand * (Math.PI * 2.0 / 3.0);
+                for (int strand = 0; strand < 2; strand++) {
+                    double a = t * 0.7 + strand * Math.PI;
                     Location at = c.clone().add(Math.cos(a) * r, -0.8 + t * 0.2, Math.sin(a) * r);
-                    blend(at, 1, 0.03, 0.03, 0.03, VOID_LIGHT, VOID_DARK, 1.3f);
+                    blend(at, 1, 0.03, 0.03, 0.03, VOID_DARK, VOID_LIGHT, 1.3f);
                     puff(Particle.REVERSE_PORTAL, at, 1, 0.02, 0.02, 0.02, 0.0);
                 }
                 if (t >= 12) cancel();
@@ -467,7 +467,7 @@ final class Fx {
             public void run() {
                 t++;
                 double r = Math.max(0.2, 1.5 - t * 0.28);
-                ring(old, r, 8, 0.1 + t * 0.3, t * 0.8, VOID_LIGHT, VOID_DARK, 1.2f);
+                ring(old, r, 8, 0.1 + t * 0.3, t * 0.8, VOID_DARK, VOID_LIGHT, 1.2f);
                 if (t >= 5) cancel();
             }
         }, 1L);
@@ -477,8 +477,8 @@ final class Fx {
         if (!ok(dest)) return;
         Location c = dest.clone().add(0, 0.9, 0);
         puff(Particle.PORTAL, c, 70, 0.5, 1.0, 0.5, 0.1);
-        sphere(c, 1.4, 45, VOID_LIGHT, VOID_DARK, 1.3f);
-        shockwave(dest, 3.5, 6, VOID_LIGHT, VOID_DARK, Particle.REVERSE_PORTAL);
+        sphere(c, 1.4, 45, VOID_DARK, VOID_LIGHT, 1.3f);
+        shockwave(dest, 3.5, 6, VOID_DARK, VOID_LIGHT, Particle.REVERSE_PORTAL);
     }
 
     void voidStepTrail(Location from, Location to) {
@@ -489,16 +489,16 @@ final class Fx {
         Vector dir = span.clone().multiply(1.0 / length);
         for (double d = 0.0; d <= length; d += 0.45) {
             Location at = from.clone().add(dir.clone().multiply(d)).add(0, 0.95, 0);
-            blend(at, 1, 0.12, 0.2, 0.12, VOID_LIGHT, VOID_DARK, 1.2f);
+            blend(at, 1, 0.12, 0.2, 0.12, VOID_DARK, VOID_LIGHT, 1.2f);
             if (rnd() < 0.35) puff(Particle.REVERSE_PORTAL, at, 1, 0.1, 0.15, 0.1, 0.02);
         }
     }
 
     void domainStart(Location origin, int radius) {
         if (!ok(origin)) return;
-        shockwave(origin, radius + 1.0, 12, VOID_LIGHT, VOID_DARK, Particle.REVERSE_PORTAL);
+        shockwave(origin, radius + 1.0, 12, VOID_DARK, VOID_LIGHT, Particle.REVERSE_PORTAL);
         puff(Particle.PORTAL, origin.clone().add(0, 2, 0), 180, 3.5, 2.5, 3.5, 0.12);
-        sphere(origin.clone().add(0, 2, 0), 3.5, 60, VOID_LIGHT, VOID_DARK, 1.5f);
+        sphere(origin.clone().add(0, 2, 0), 3.5, 60, VOID_DARK, VOID_LIGHT, 1.5f);
         puff(Particle.SCULK_SOUL,origin.clone().add(0,1,0),24,1.2,1.0,1.2,0.02);
         ring(origin,Math.max(2,radius),32,0.08,0,VOID_DARK,VOID_LIGHT,1.6f);
         if(particlesOn()&&plugin.isEnabled()) start(new BukkitRunnable(){int t=0;public void run(){t++;for(int i=0;i<2;i++){double a=t*.55+i*Math.PI;Location at=origin.clone().add(Math.cos(a)*radius*.65,t*.35,Math.sin(a)*radius*.65);puff(Particle.SCULK_SOUL,at,1,0,0,0,.01);}if(t>=12)cancel();}},1L);
@@ -520,15 +520,15 @@ final class Fx {
 
     private void domainWallPoint(World world, double x, double y, double z) {
         Location at = new Location(world, x, y, z);
-        blend(at, 1, 0.25, 0.25, 0.25, VOID_LIGHT, VOID_DARK, 1.4f);
+        blend(at, 1, 0.25, 0.25, 0.25, VOID_DARK, VOID_LIGHT, 1.4f);
         if (rnd() < 0.25) puff(Particle.REVERSE_PORTAL, at, 1, 0.2, 0.2, 0.2, 0.02);
     }
 
     void domainSeal(Location center) {
         if (!ok(center)) return;
-        sphere(center.clone().add(0, 3, 0), 4.5, 90, VOID_LIGHT, VOID_DARK, 1.6f);
+        sphere(center.clone().add(0, 3, 0), 4.5, 90, VOID_DARK, VOID_LIGHT, 1.6f);
         puff(Particle.SMOKE, center.clone().add(0, 3, 0), 80, 3.0, 3.0, 3.0, 0.03);
-        shockwave(center, 8.0, 10, VOID_LIGHT, VOID_DARK, Particle.SMOKE);
+        shockwave(center, 8.0, 10, VOID_DARK, VOID_LIGHT, Particle.SMOKE);
         sound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.8f, 0.5f);
         sound(center, Sound.BLOCK_END_PORTAL_SPAWN, 0.5f, 0.8f);
     }
@@ -542,7 +542,7 @@ final class Fx {
 
     void voidKillHeal(Location at) {
         puff(Particle.REVERSE_PORTAL, at, 30, 0.4, 0.6, 0.4, 0.05);
-        sphere(at, 1.4, 30, VOID_LIGHT, VOID_DARK, 1.2f);
+        sphere(at, 1.4, 30, VOID_DARK, VOID_LIGHT, 1.2f);
         puff(Particle.HEART, at.clone().add(0, 0.8, 0), 4, 0.4, 0.3, 0.4, 0.0);
     }
 
@@ -616,8 +616,8 @@ final class Fx {
         puff(Particle.CLOUD, at, 2, 0.22, 0.25, 0.22, 0.02);
         puff(Particle.GUST,at,2,.1,.1,.1,.02);
         puff(Particle.WHITE_ASH, at, 2, 0.16, 0.2, 0.16, 0.01);
-        for (int strand = 0; strand < 3; strand++) {
-            double a = tick * 0.9 + strand * (Math.PI * 2.0 / 3.0);
+        for (int strand = 0; strand < 2; strand++) {
+            double a = tick * 0.9 + strand * Math.PI;
             Location p = at.clone().add(Math.cos(a) * 0.8, 0.6 + Math.sin(tick * 0.5 + strand) * 0.3, Math.sin(a) * 0.8);
             blend(p, 1, 0, 0, 0, AIR_WHITE, AIR_SKY, 1.3f);
         }
@@ -646,7 +646,7 @@ final class Fx {
                 for (int strand = 0; strand < 2; strand++) {
                     double a = t * 0.8 + strand * Math.PI;
                     Location at = center.clone().add(Math.cos(a) * 1.0, t * 0.35, Math.sin(a) * 1.0);
-                    blend(at, 2, 0.05, 0.05, 0.05, AIR_WHITE, AIR_SKY, 1.4f);
+                    blend(at, 1, 0.05, 0.05, 0.05, AIR_WHITE, AIR_SKY, 1.4f);
                     puff(Particle.GUST,at,1,0,0,0,.01);
                 }
                 if (t >= 10) cancel();
@@ -726,23 +726,12 @@ final class Fx {
         if (!ok(current)) return;
         Location c = current.clone().add(0, 0.9, 0);
         Color accent = overcharged ? VOLT_YELLOW : VOLT_WHITE;
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 4; i++) {
             Location at = c.clone().add(rnd(0.5), rnd(0.6), rnd(0.5));
             blend(at, 1, 0, 0, 0, VOLT_BLUE, accent, 1.2f);
         }
-        puff(Particle.ELECTRIC_SPARK, c, overcharged ? 26 : 18, 0.45, 0.55, 0.45, 0.1);
-        if (rnd() < 0.5) {
-            // A short crackling arc branching off the dash.
-            Location a = c.clone().add(rnd(0.3), rnd(0.4), rnd(0.3));
-            Vector branch = new Vector(rnd(1.0), rnd(1.0), rnd(1.0));
-            if (branch.lengthSquared() > 0.0001) {
-                branch.normalize();
-                for (double d = 0.0; d < 1.4; d += 0.25) {
-                    Location at = a.clone().add(branch.clone().multiply(d)).add(rnd(0.08), rnd(0.08), rnd(0.08));
-                    dust(at, 1, 0, 0, 0, VOLT_WHITE, 0.8f);
-                }
-            }
-        }
+        // Four electric sparks plus four transition-dust points: eight particles per dash tick.
+        puff(Particle.ELECTRIC_SPARK, c, 4, 0.45, 0.55, 0.45, 0.1);
     }
 
     /** Lighter version for rapid barrages such as Godstrike. */
@@ -799,11 +788,11 @@ final class Fx {
             @Override
             public void run() {
                 t++;
-                if (t % 8 == 1) shockwave(center, radius, 8, VOLT_BLUE, VOLT_WHITE, Particle.ELECTRIC_SPARK);
+                if (t % 8 == 1) shockwave(center, radius, 4, VOLT_BLUE, VOLT_WHITE, Particle.ELECTRIC_SPARK);
                 for (int strand = 0; strand < 3; strand++) {
                     double a = t * 0.6 + strand * (Math.PI * 2.0 / 3.0);
                     Location at = center.clone().add(Math.cos(a) * 1.4, t * 0.25, Math.sin(a) * 1.4);
-                    blend(at, 2, 0.05, 0.05, 0.05, VOLT_YELLOW, VOLT_WHITE, 1.4f);
+                    blend(at, 1, 0.05, 0.05, 0.05, VOLT_YELLOW, VOLT_WHITE, 1.4f);
                 }
                 if (t >= 16) cancel();
             }
@@ -857,10 +846,8 @@ final class Fx {
                     Location top = base.clone().add(0, height, 0);
                     puff(Particle.FLAME, top, 1, 0.22, 0.28, 0.22, 0.04);
                     puff(Particle.LAVA, top, 1, 0.16, 0.2, 0.16, 0.015);
-                    blend(top, 1, 0.22, 0.25, 0.22, PYRO_GOLD, PYRO_RED, 1.4f);
-                    puff(Particle.SMOKE, base.clone().add(0, height * 0.55, 0), 1, 0.18, 0.2, 0.18, 0.015);
                 }
-                if (tick == 3) shockwave(origin, radius, 7, PYRO_GOLD, PYRO_RED, Particle.FLAME);
+                if (tick == 3) shockwave(origin, radius, 4, PYRO_GOLD, PYRO_RED, Particle.FLAME);
                 if (tick >= 9) cancel();
             }
         }, 1L);
@@ -886,8 +873,8 @@ final class Fx {
             @Override public void run() {
                 tick++;
                 double currentRadius = radius * (1.0 + tick * 0.08);
-                for (int i = 0; i < 4; i++) {
-                    double angle = tick * 0.55 + i * Math.PI / 2.0;
+                for (int i = 0; i < 3; i++) {
+                    double angle = tick * 0.55 + i * (Math.PI * 2.0 / 3.0);
                     Location ember = origin.clone().add(Math.cos(angle) * currentRadius, 0.5 + tick * 0.28,
                             Math.sin(angle) * currentRadius);
                     blend(ember, 1, 0.12, 0.18, 0.12, PYRO_GOLD, PYRO_RED, 1.35f);
