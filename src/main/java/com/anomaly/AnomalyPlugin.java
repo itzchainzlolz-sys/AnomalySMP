@@ -1218,9 +1218,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                         && target.getLocation().distanceSquared(center) <= squared).toList();
     }
     private void damage(Player caster, Player target, double amount) {
-        if (canAbilityTarget(caster, target) && Double.isFinite(amount) && amount > 0.0) {
+        if (canAbilityTarget(caster, target) && Double.isFinite(amount)) {
+            // Bukkit damage is measured in health points: 2.0 equals one full heart.
             abilityDamageCasters.add(caster.getUniqueId());
-            try { target.damage(amount, caster); } finally { abilityDamageCasters.remove(caster.getUniqueId()); }
+            try { target.damage(Math.max(2.0, amount), caster); }
+            finally { abilityDamageCasters.remove(caster.getUniqueId()); }
         }
     }
 
@@ -1247,15 +1249,77 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){refundCooldown(d,a);return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);tell(p,"&bRimebrand marked!");}
         case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){refundCooldown(d,a);return;}UUID id=t.getUniqueId();int count=getConfig().getInt(path+".crystals",5);Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
         case "glacial-cataclysm"->{double r=getConfig().getDouble(path+".radius",6);fx.glacialWarning(c,r);for(int i=0;i<7;i++){final int n=i;Bukkit.getScheduler().runTaskLater(this,()->{Location q=c.clone().add(Math.cos(n*6.28/7)*r*.65,0,Math.sin(n*6.28/7)*r*.65);fx.glacialImpact(q);for(Player t:targetsAt(p,q,2))damage(p,t,getConfig().getDouble(path+".damage",12));},10+n*3);}}
-        case "stoneguard"->{int dur=getConfig().getInt(path+".duration",8);stoneguardUntil.put(p.getUniqueId(),System.currentTimeMillis()+dur*1000L);fx.stoneguard(p.getLocation());}
+        case "stoneguard" -> {
+            int duration = Math.max(1, getConfig().getInt(path + ".duration", 8));
+            stoneguardUntil.put(p.getUniqueId(), System.currentTimeMillis() + duration * 1000L);
+            for (Player target : targetsAt(p, p.getLocation(),
+                    Math.max(1.0, getConfig().getDouble(path + ".radius", 2.5))))
+                damage(p, target, getConfig().getDouble(path + ".damage", 2.0));
+            fx.stoneguard(p.getLocation());
+        }
         case "faultline"->{Vector v=p.getLocation().getDirection().setY(0); if (!Double.isFinite(v.getX()) || !Double.isFinite(v.getZ()) || !Double.isFinite(v.lengthSquared()) || v.lengthSquared() < 1.0E-8) { double yaw=Math.toRadians(p.getLocation().getYaw()); v=new Vector(-Math.sin(yaw),0,Math.cos(yaw)); } v.normalize(); Set<UUID> hit=new HashSet<>();for(int i=1;i<=getConfig().getInt(path+".range",16);i++){Location q=p.getLocation().clone().add(v.clone().multiply(i));if(!q.getBlock().isPassable())break;fx.faultline(q);for(Player t:targetsAt(p,q,1))if(hit.add(t.getUniqueId()))damage(p,t,getConfig().getDouble(path+".damage",10));}}
         case "titans-grasp"->{fx.titansGrasp(c);for(Player t:targetsAt(p,c,getConfig().getDouble(path+".radius",4)))damage(p,t,getConfig().getDouble(path+".damage",18));}
         case "seed-of-ruin"->{fx.seedBloom(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=getConfig().getInt(path+".duration",8)*2){cancel();return;}List<Player> ts=targetsAt(p,c,getConfig().getDouble(path+".radius",5));if(!ts.isEmpty()){Player t=ts.get(0);fx.thornShot(c,t.getLocation());damage(p,t,getConfig().getDouble(path+".damage",3));}}}.runTaskTimer(this,0,10);}
-        case "verdant-sanctuary"->{int dur=getConfig().getInt(path+".duration",10);double r=getConfig().getDouble(path+".radius",6);fx.verdantSanctuary(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=dur){cancel();return;}for(Player t:Bukkit.getOnlinePlayers())if(t.getWorld().equals(c.getWorld())&&(t.equals(p)||trusted(p.getUniqueId(),t.getUniqueId()))&&t.getLocation().distanceSquared(c)<=r*r)t.setHealth(Math.min(t.getMaxHealth(),t.getHealth()+getConfig().getDouble(path+".heal",1)));fx.verdantPulse(c);}}.runTaskTimer(this,0,20);}
+        case "verdant-sanctuary" -> {
+            int duration = Math.max(1, getConfig().getInt(path + ".duration", 10));
+            double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 6));
+            for (Player target : targetsAt(p, c, radius))
+                damage(p, target, getConfig().getDouble(path + ".damage", 2.0));
+            fx.verdantSanctuary(c);
+            new org.bukkit.scheduler.BukkitRunnable() {
+                int ticks = 0;
+                public void run() {
+                    if (ticks++ >= duration || !p.isOnline() || !p.getWorld().equals(c.getWorld())) { cancel(); return; }
+                    for (Player target : Bukkit.getOnlinePlayers())
+                        if (target.getWorld().equals(c.getWorld())
+                                && (target.equals(p) || trusted(p.getUniqueId(), target.getUniqueId()))
+                                && target.getLocation().distanceSquared(c) <= radius * radius)
+                            target.setHealth(Math.min(target.getMaxHealth(), target.getHealth()
+                                    + Math.max(0.0, getConfig().getDouble(path + ".heal", 1.0))));
+                    fx.verdantPulse(c);
+                }
+            }.runTaskTimer(this, 0, 20);
+        }
         case "apex-bloom"->{int dur=getConfig().getInt(path+".duration",10);fx.apexBloom(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=dur){cancel();return;}List<Player> ts=targetsAt(p,c,getConfig().getDouble(path+".range",12));if(!ts.isEmpty()){Player t=ts.get(0);fx.thornShot(c,t.getLocation());damage(p,t,getConfig().getDouble(path+".damage",4));}}}.runTaskTimer(this,0,20);}
-        case "revelation"->{double r=getConfig().getDouble(path+".radius",18);for(Player t:targets(p,r))t.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.GLOWING,getConfig().getInt(path+".duration",5)*20,0,true,false,false));fx.revelation(p.getLocation(),r);}
-        case "radiant-sanctuary"->{int dur=getConfig().getInt(path+".duration",8);fx.radiantSanctuary(p.getLocation());for(Player t:Bukkit.getOnlinePlayers())if(t.getWorld().equals(p.getWorld())&&(t.equals(p)||trusted(p.getUniqueId(),t.getUniqueId()))&&t.getLocation().distanceSquared(p.getLocation())<36)t.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.RESISTANCE,dur*20,0,true,false,false));}
-        case "divine-reversal"->{double v=reversalStored.getOrDefault(p.getUniqueId(),0.0);reversalStored.put(p.getUniqueId(),0.0);int amp=Math.max(0,(int)(Math.min(getConfig().getDouble(path+".shield-cap",12),v*.5)/4)-1);for(Player t:Bukkit.getOnlinePlayers())if(t.getWorld().equals(p.getWorld())&&(t.equals(p)||trusted(p.getUniqueId(),t.getUniqueId()))&&t.getLocation().distanceSquared(p.getLocation())<100)t.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.ABSORPTION,100,amp,true,false,false));fx.divineReversal(p.getLocation());}
+        case "revelation" -> {
+            double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 18));
+            for (Player target : targets(p, radius)) {
+                target.addPotionEffect(new org.bukkit.potion.PotionEffect(
+                        org.bukkit.potion.PotionEffectType.GLOWING,
+                        Math.max(1, getConfig().getInt(path + ".duration", 5)) * 20, 0, true, false, false));
+                damage(p, target, getConfig().getDouble(path + ".damage", 2.0));
+            }
+            fx.revelation(p.getLocation(), radius);
+        }
+        case "radiant-sanctuary" -> {
+            int duration = Math.max(1, getConfig().getInt(path + ".duration", 8));
+            Location center = p.getLocation().clone();
+            for (Player target : targetsAt(p, center, 6.0))
+                damage(p, target, getConfig().getDouble(path + ".damage", 2.0));
+            fx.radiantSanctuary(center);
+            for (Player target : Bukkit.getOnlinePlayers())
+                if (target.getWorld().equals(center.getWorld())
+                        && (target.equals(p) || trusted(p.getUniqueId(), target.getUniqueId()))
+                        && target.getLocation().distanceSquared(center) < 36.0)
+                    target.addPotionEffect(new org.bukkit.potion.PotionEffect(
+                            org.bukkit.potion.PotionEffectType.RESISTANCE, duration * 20, 0, true, false, false));
+        }
+        case "divine-reversal" -> {
+            double stored = Math.max(0.0, finiteOr(reversalStored.getOrDefault(p.getUniqueId(), 0.0), 0.0));
+            reversalStored.put(p.getUniqueId(), 0.0);
+            double shieldCap = Math.max(0.0, getConfig().getDouble(path + ".shield-cap", 12.0));
+            int amplifier = Math.max(0, (int) (Math.min(shieldCap, stored * 0.5) / 4.0) - 1);
+            Location center = p.getLocation().clone();
+            for (Player target : Bukkit.getOnlinePlayers())
+                if (target.getWorld().equals(center.getWorld())
+                        && (target.equals(p) || trusted(p.getUniqueId(), target.getUniqueId()))
+                        && target.getLocation().distanceSquared(center) < 100.0)
+                    target.addPotionEffect(new org.bukkit.potion.PotionEffect(
+                            org.bukkit.potion.PotionEffectType.ABSORPTION, 100, amplifier, true, false, false));
+            double reflectedDamage = Math.max(2.0, Math.min(shieldCap, stored * 0.5));
+            for (Player target : targetsAt(p, center, 10.0)) damage(p, target, reflectedDamage);
+            fx.divineReversal(center);
+        }
         }
     }
     private void castVoid(Player p, String a, PlayerData d) {
@@ -1299,6 +1363,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
                 fx.voidStepIn(destination);
                 fx.voidStepTrail(old, destination);
+                for (Player target : targetsAt(p, destination,
+                        Math.max(1.0, getConfig().getDouble("settings.abilities.void.void-step.radius", 2.5))))
+                    damage(p, target, getConfig().getDouble("settings.abilities.void.void-step.damage", 2.0));
                 playSound(old, Sound.ENTITY_ENDERMAN_TELEPORT, 1, .8f);
                 playSound(destination, Sound.ENTITY_ENDERMAN_TELEPORT, 1, 1.2f);
             }
@@ -1399,7 +1466,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             tell(caster, "&5Void Domain sealed! Players inside are trapped for 20 seconds.");
             for (Player target : world.getPlayers()) {
                 Location at = target.getLocation();
-                if (isInsideVoidDomain(at)) tell(target, "&5You are trapped inside the &dVoid Domain&5 for 20 seconds!");
+                if (isInsideVoidDomain(at)) {
+                    tell(target, "&5You are trapped inside the &dVoid Domain&5 for 20 seconds!");
+                    damage(caster, target, getConfig().getDouble("settings.abilities.void.void-domain.damage", 2.0));
+                }
             }
             voidDomainTask = Bukkit.getScheduler().runTaskLater(this, this::restoreVoidDomain, 20L * 20L);
         }, 0L, 2L);
@@ -1773,7 +1843,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         direction.normalize();
         World world = player.getWorld();
         double speed = Math.max(0.5, finiteOr(getConfig().getDouble("settings.abilities.air.air-dash.speed", 1.55), 1.55));
-        int duration = Math.max(1, getConfig().getInt("settings.abilities.air.air-dash.ticks", 6));
+        int duration = Math.max(1, Math.min(20, getConfig().getInt("settings.abilities.air.air-dash.ticks", 6)));
+        Set<UUID> hitTargets = new HashSet<>();
         new org.bukkit.scheduler.BukkitRunnable() {
             int ticks = 0;
             @Override public void run() {
@@ -1790,6 +1861,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     return;
                 }
                 player.setVelocity(direction.clone().multiply(speed));
+                for (Player target : targetsAt(player, current, 1.5))
+                    if (hitTargets.add(target.getUniqueId()))
+                        damage(player, target, getConfig().getDouble("settings.abilities.air.air-dash.damage", 4.0));
                 fx.airDashTrail(current, ticks);
             }
         }.runTaskTimer(this, 0L, 1L);
