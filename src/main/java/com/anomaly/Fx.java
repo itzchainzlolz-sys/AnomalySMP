@@ -226,18 +226,21 @@ final class Fx {
     private static Color themePrimary(String anomaly) {
         if ("VOID".equals(anomaly)) return VOID_LIGHT;
         if ("AIR".equals(anomaly)) return AIR_WHITE;
+        if ("PYRO".equals(anomaly)) return PYRO_ORANGE;
         return VOLT_BLUE;
     }
 
     private static Color themeSecondary(String anomaly) {
         if ("VOID".equals(anomaly)) return VOID_DARK;
         if ("AIR".equals(anomaly)) return AIR_SKY;
+        if ("PYRO".equals(anomaly)) return PYRO_GOLD;
         return VOLT_YELLOW;
     }
 
     private static Particle themeParticle(String anomaly) {
         if ("VOID".equals(anomaly)) return Particle.REVERSE_PORTAL;
         if ("AIR".equals(anomaly)) return Particle.CLOUD;
+        if ("PYRO".equals(anomaly)) return Particle.FLAME;
         return Particle.ELECTRIC_SPARK;
     }
 
@@ -320,6 +323,15 @@ final class Fx {
         privateSound(p, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1f, 0.7f);
         privateSoundLater(p, 10, Sound.BLOCK_BEACON_AMBIENT, 0.8f, 0.6f);
         privateSoundLater(p, 22, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 0.8f, 1.0f);
+    }
+
+    void rerollOrbitPoint(Location at, String anomaly, int index) {
+        if (!ok(at)) return;
+        Color primary = themePrimary(anomaly);
+        Color secondary = themeSecondary(anomaly);
+        blend(at, 2, 0.025, 0.025, 0.025, primary, secondary, 1.35f);
+        puff(themeParticle(anomaly), at, 1, 0.015, 0.025, 0.015, 0.005);
+        if (index % 2 == 0) dust(at, 1, 0.015, 0.02, 0.015, secondary, 1.0f);
     }
 
     void rerollPoint(Location at, int index) {
