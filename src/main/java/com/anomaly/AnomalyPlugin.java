@@ -457,10 +457,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             y.set("yaw", traderLocation.getYaw()); y.set("pitch", traderLocation.getPitch());
         }
         if (traderUuid != null && spawned) y.set("uuid", traderUuid.toString());
-        File target = traderFile;
+        File target = traderFile; File folder = getDataFolder(); java.util.logging.Logger logger = getLogger();
         storageExecutor.execute(() -> {
-            try { getDataFolder().mkdirs(); y.save(target); }
-            catch (IOException ex) { getLogger().severe("Could not save Trader location: " + ex.getMessage()); }
+            try { folder.mkdirs(); y.save(target); }
+            catch (IOException ex) { logger.severe("Could not save Trader location: " + ex.getMessage()); }
         });
     }
     private void spawnTrader(Location location) {
@@ -727,10 +727,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             for (var slot : d.slots.entrySet()) snapshot.set(path + ".slots." + slot.getKey(), slot.getValue());
             for (var cooldown : d.abilityCooldowns.entrySet()) snapshot.set(path + ".cooldowns." + cooldown.getKey(), cooldown.getValue());
         }
-        File target = dataFile;
+        File target = dataFile; File folder = getDataFolder(); java.util.logging.Logger logger = getLogger();
         storageExecutor.execute(() -> {
-            try { getDataFolder().mkdirs(); snapshot.save(target); }
-            catch (IOException ex) { getLogger().severe("Could not save player data: " + ex.getMessage()); }
+            try { folder.mkdirs(); snapshot.save(target); }
+            catch (IOException ex) { logger.severe("Could not save player data: " + ex.getMessage()); }
         });
     }
     private void loadTrusts(){
@@ -747,10 +747,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         long now = System.currentTimeMillis();
         for (var entry : requests.entrySet()) for (var request : entry.getValue().entrySet())
             if (request.getValue() > now) snapshot.set("requests." + entry.getKey() + "." + request.getKey(), request.getValue());
-        File target = trustFile;
+        File target = trustFile; File folder = getDataFolder(); java.util.logging.Logger logger = getLogger();
         storageExecutor.execute(() -> {
-            try { getDataFolder().mkdirs(); snapshot.save(target); }
-            catch (IOException ex) { getLogger().severe("Could not save trusts: " + ex.getMessage()); }
+            try { folder.mkdirs(); snapshot.save(target); }
+            catch (IOException ex) { logger.severe("Could not save trusts: " + ex.getMessage()); }
         });
     }
 
