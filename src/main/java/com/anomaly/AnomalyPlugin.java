@@ -883,7 +883,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-collapse" -> {
                 String path = "settings.abilities.void.void-collapse";
                 if (!ready(p, d, a, getConfig().getInt(path + ".cooldown", 8))) return;
-                double damageAmount = getConfig().getDouble(path + ".damage", 18.0);
+                double damageAmount = getConfig().getDouble(path + ".damage", 16.0);
                 double knockback = getConfig().getDouble(path + ".knockback", 0.9);
                 org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
                         p.getEyeLocation(), p.getEyeLocation().getDirection(), 40.0, 0.65,
@@ -1233,7 +1233,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 18))) return;
                 Location center = player.getLocation().add(0, 1, 0);
                 double radius = getConfig().getDouble(path + ".radius", 6.0);
-                double damageAmount = getConfig().getDouble(path + ".damage", 16.0);
+                double damageAmount = getConfig().getDouble(path + ".damage", 18.0);
                 double push = getConfig().getDouble(path + ".knockback", 1.15);
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, damageAmount);
@@ -1391,7 +1391,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "godstrike" -> {
                 double radius = Math.max(1.0, getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0));
                 int strikes = Math.max(1, Math.min(100, getConfig().getInt("settings.abilities.voltage.godstrike.strikes", 30)));
-                double strikeDamage = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 18.0));
+                double strikeDamage = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 28.0));
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.voltage.godstrike.cooldown", 90))) return;
                 Location center = p.getLocation().clone();
                 tell(p, "&eGodstrike unleashed! Lightning barrage incoming.");
