@@ -423,9 +423,12 @@ final class Fx {
         // Black hole core
         dust(center, 90, 0.8, 0.85, 0.8, VOID_MID, 1.5f);
         dust(center, 90, 0.8, 0.85, 0.8, VOID_DARK, 1.4f);
-        puff(Particle.SMOKE, center, 40, 0.5, 0.6, 0.5, 0.05);
-        puff(Particle.REVERSE_PORTAL, center, 70, 0.7, 0.8, 0.7, 0.2);
-        sphere(center, 1.8, 70, VOID_LIGHT, VOID_DARK, 1.4f);
+        puff(Particle.SMOKE, center, 24, 0.5, 0.6, 0.5, 0.05);
+        puff(Particle.REVERSE_PORTAL, center, 36, 0.7, 0.8, 0.7, 0.2);
+        puff(Particle.SQUID_INK,center,18,0.45,0.5,0.45,0.04);
+        puff(Particle.SCULK_SOUL,center,14,0.35,0.45,0.35,0.02);
+        for(int i=0;i<8;i++){double a=Math.PI*2*i/8;Location edge=center.clone().add(Math.cos(a)*2.2,Math.sin(a)*0.8,Math.sin(a)*2.2);Vector inward=center.toVector().subtract(edge.toVector());if(inward.lengthSquared()>1.0E-8){inward.normalize();push(Particle.SQUID_INK,edge,inward.getX(),inward.getY(),inward.getZ(),0.22);}}
+        sphere(center, 1.8, 32, VOID_LIGHT, VOID_DARK, 1.4f);
         shockwave(ground, 5.0, 8, VOID_LIGHT, VOID_DARK, Particle.SMOKE);
         sound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.35f, 1.4f);
         sound(center, Sound.BLOCK_RESPAWN_ANCHOR_DEPLETE, 0.8f, 0.6f);
@@ -453,8 +456,9 @@ final class Fx {
     void voidStepOut(final Location old) {
         if (!ok(old)) return;
         final Location c = old.clone().add(0, 0.9, 0);
-        puff(Particle.REVERSE_PORTAL, c, 60, 0.5, 1.0, 0.5, 0.1);
-        dust(c, 40, 0.5, 0.9, 0.5, VOID_DARK, 1.5f);
+        puff(Particle.PORTAL,c,20,0.5,0.8,0.5,0.1);
+        puff(Particle.REVERSE_PORTAL, c, 30, 0.5, 1.0, 0.5, 0.1);
+        dust(c, 30, 0.5, 0.9, 0.5, VOID_DARK, 1.5f);
         if (!particlesOn() || !plugin.isEnabled()) return;
         start(new BukkitRunnable() {
             int t = 0;
@@ -495,6 +499,9 @@ final class Fx {
         shockwave(origin, radius + 1.0, 12, VOID_LIGHT, VOID_DARK, Particle.REVERSE_PORTAL);
         puff(Particle.PORTAL, origin.clone().add(0, 2, 0), 180, 3.5, 2.5, 3.5, 0.12);
         sphere(origin.clone().add(0, 2, 0), 3.5, 60, VOID_LIGHT, VOID_DARK, 1.5f);
+        puff(Particle.SCULK_SOUL,origin.clone().add(0,1,0),24,1.2,1.0,1.2,0.02);
+        ring(origin,Math.max(2,radius),32,0.08,0,VOID_DARK,VOID_LIGHT,1.6f);
+        if(particlesOn()&&plugin.isEnabled()) start(new BukkitRunnable(){int t=0;public void run(){t++;for(int i=0;i<2;i++){double a=t*.55+i*Math.PI;Location at=origin.clone().add(Math.cos(a)*radius*.65,t*.35,Math.sin(a)*radius*.65);puff(Particle.SCULK_SOUL,at,1,0,0,0,.01);}if(t>=12)cancel();}},1L);
         sound(origin, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.6f, 0.6f);
         sound(origin, Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.5f, 0.6f);
     }
@@ -551,8 +558,10 @@ final class Fx {
 
     void airJump(Location at) {
         if (!ok(at)) return;
-        puff(Particle.CLOUD, at, 22, 0.4, 0.2, 0.4, 0.05);
-        outwardRing(Particle.CLOUD, at.clone().add(0, 0.1, 0), 16, 0.18);
+        puff(Particle.CLOUD, at, 16, 0.4, 0.2, 0.4, 0.05);
+        puff(Particle.POOF,at.clone().add(0,-.2,0),4,.2,.08,.2,.02);
+        puff(Particle.GUST_EMITTER_SMALL,at.clone().add(0,-.25,0),1,0,0,0,0);
+        outwardRing(Particle.CLOUD, at.clone().add(0, 0.1, 0), 8, 0.18);
         ring(at, 0.9, 16, 0.1, 0.0, AIR_WHITE, AIR_SKY, 1.2f);
         puff(Particle.SWEEP_ATTACK, at.clone().add(0, 0.2, 0), 1, 0, 0, 0, 0);
         sound(at, Sound.ENTITY_BAT_TAKEOFF, 0.6f, 1.5f);
@@ -583,7 +592,9 @@ final class Fx {
     void galeBurst(Location center, double radius) {
         if (!ok(center)) return;
         Location ground = center.clone().add(0, -0.8, 0);
-        puff(Particle.CLOUD, center, 45, radius / 2.4, 0.7, radius / 2.4, 0.07);
+        puff(Particle.CLOUD, center, 32, radius / 2.4, 0.7, radius / 2.4, 0.07);
+        puff(Particle.GUST_EMITTER_LARGE,ground,1,0,0,0,0);
+        puff(Particle.GUST,center,4,radius/2.5,.25,radius/2.5,.04);
         puff(Particle.SWEEP_ATTACK, center, 8, radius / 2.5, 0.45, radius / 2.5, 0);
         shockwave(ground, radius, 7, AIR_WHITE, AIR_SKY, Particle.CLOUD);
         shockwave(center, radius * 0.7, 5, AIR_TEAL, AIR_WHITE, null);
@@ -593,16 +604,18 @@ final class Fx {
 
     void tempestLaunch(Location at) {
         if (!ok(at)) return;
-        puff(Particle.CLOUD, at, 35, 0.5, 0.2, 0.5, 0.12);
-        outwardRing(Particle.CLOUD, at.clone().add(0, 0.1, 0), 20, 0.22);
+        puff(Particle.CLOUD, at, 24, 0.5, 0.2, 0.5, 0.12);
+        puff(Particle.GUST_EMITTER_SMALL,at.clone().add(0,.1,0),1,0,0,0,0);
+        outwardRing(Particle.CLOUD, at.clone().add(0, 0.1, 0), 8, 0.22);
         shockwave(at, 3.5, 5, AIR_WHITE, AIR_SKY, null);
         sound(at, Sound.ENTITY_BAT_TAKEOFF, 0.8f, 0.7f);
     }
 
     void tempestTrail(Location at, int tick) {
         if (!ok(at)) return;
-        puff(Particle.CLOUD, at, 10, 0.22, 0.25, 0.22, 0.02);
-        puff(Particle.WHITE_ASH, at, 6, 0.16, 0.2, 0.16, 0.01);
+        puff(Particle.CLOUD, at, 2, 0.22, 0.25, 0.22, 0.02);
+        puff(Particle.GUST,at,2,.1,.1,.1,.02);
+        puff(Particle.WHITE_ASH, at, 2, 0.16, 0.2, 0.16, 0.01);
         for (int strand = 0; strand < 3; strand++) {
             double a = tick * 0.9 + strand * (Math.PI * 2.0 / 3.0);
             Location p = at.clone().add(Math.cos(a) * 0.8, 0.6 + Math.sin(tick * 0.5 + strand) * 0.3, Math.sin(a) * 0.8);
@@ -660,12 +673,13 @@ final class Fx {
     void voltageAura(Location body, int stacks) {
         if (!ok(body)) return;
         puff(Particle.ELECTRIC_SPARK, body, 2 + stacks, 0.2, 0.35, 0.2, 0.01);
+        dust(body,3+stacks,.2,.25,.2,VOLT_YELLOW,1.15f);
         int points = 3 + stacks;
         double offset = rnd() * Math.PI * 2.0;
         for (int i = 0; i < points; i++) {
             double a = offset + Math.PI * 2.0 * i / points;
             Location at = body.clone().add(Math.cos(a) * 0.65, rnd(0.6), Math.sin(a) * 0.65);
-            blend(at, 1, 0, 0, 0, VOLT_BLUE, VOLT_WHITE, 1.0f);
+            blend(at, 1, 0, 0, 0, VOLT_YELLOW, VOLT_CYAN, 1.0f);
         }
     }
 
@@ -683,7 +697,8 @@ final class Fx {
         if (!ok(body)) return;
         sphere(body, 1.15, 55, VOLT_BLUE, VOLT_WHITE, 1.1f);
         puff(Particle.ELECTRIC_SPARK, body, 28, 0.55, 0.6, 0.55, 0.08);
-        ring(body, 1.1, 24, 0.0, 0.0, VOLT_YELLOW, VOLT_WHITE, 1.1f);
+        ring(body, 1.1, 24, 0.0, 0.0, VOLT_YELLOW, VOLT_CYAN, 1.1f);
+        if(particlesOn()&&plugin.isEnabled()) start(new BukkitRunnable(){int t=0;public void run(){t++;for(int i=0;i<8;i++){double a=t*.32+i*Math.PI/4;Location at=body.clone().add(Math.cos(a)*1.25,Math.sin(t*.3)*.25,Math.sin(a)*1.25);puff(Particle.ELECTRIC_SPARK,at,1,0,0,0,.01);}if(t>=12)cancel();}},1L);
         sound(body, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.35f, 1.8f);
     }
 
@@ -769,8 +784,11 @@ final class Fx {
 
     void godstrikeCharge(final Location center, final double radius) {
         if (!ok(center)) return;
-        puff(Particle.ELECTRIC_SPARK, center.clone().add(0, 1, 0), 120, 1.5, 1.5, 1.5, 0.2);
-        sphere(center.clone().add(0, 1.2, 0), 2.2, 80, VOLT_YELLOW, VOLT_WHITE, 1.5f);
+        puff(Particle.EXPLOSION,center.clone().add(0,1,0),1,0,0,0,0);
+        for(double y=0;y<=18;y+=2) puff(Particle.ELECTRIC_SPARK,center.clone().add(0,y,0),1,.08,.08,.08,.04);
+        shockwave(center,Math.max(2,radius),10,VOLT_YELLOW,VOLT_CYAN,Particle.ELECTRIC_SPARK);
+        puff(Particle.ELECTRIC_SPARK, center.clone().add(0, 1, 0), 36, 1.5, 1.5, 1.5, 0.2);
+        sphere(center.clone().add(0, 1.2, 0), 2.2, 36, VOLT_YELLOW, VOLT_CYAN, 1.5f);
         sound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1f, 0.6f);
         sound(center, Sound.BLOCK_BEACON_ACTIVATE, 1f, 1.8f);
         if (!particlesOn() || !plugin.isEnabled()) return;
@@ -809,7 +827,8 @@ final class Fx {
                 puff(Particle.SMOKE, point, 1, 0.06, 0.06, 0.06, 0.01);
             }
         }
-        puff(Particle.FLAME, to, 35, 0.45, 0.55, 0.45, 0.08);
+        puff(Particle.FLAME, to, 24, 0.45, 0.55, 0.45, 0.08);
+        puff(Particle.SMALL_FLAME,to,10,.35,.45,.35,.04);
         puff(Particle.LAVA, to, 12, 0.35, 0.35, 0.35, 0.02);
         sphere(to, 0.9, 32, PYRO_GOLD, PYRO_RED, 1.25f);
         sound(to, Sound.ITEM_FIRECHARGE_USE, 0.8f, 0.8f);
@@ -819,8 +838,9 @@ final class Fx {
         if (!ok(center)) return;
         Location ground = center.clone().add(0, 0.15, 0);
         ring(ground, radius, 48, 0.0, 0.0, PYRO_GOLD, PYRO_RED, 1.5f);
-        puff(Particle.LAVA, ground, 35, radius * 0.45, 0.15, radius * 0.45, 0.02);
-        puff(Particle.SMOKE, ground, 30, radius * 0.4, 0.2, radius * 0.4, 0.025);
+        puff(Particle.LAVA, ground, 30, radius * 0.45, 0.15, radius * 0.45, 0.02);
+        puff(Particle.LARGE_SMOKE,ground,10,radius*.4,.2,radius*.4,.02);
+        puff(Particle.SMOKE, ground, 18, radius * 0.4, 0.2, radius * 0.4, 0.025);
         sound(center, Sound.BLOCK_LAVA_POP, 1.0f, 0.65f);
         if (!particlesOn() || !plugin.isEnabled()) return;
         final Location origin = center.clone();
@@ -848,10 +868,12 @@ final class Fx {
     void pyroMeteorCrash(final Location center, final double radius) {
         if (!ok(center)) return;
         Location core = center.clone().add(0, 0.3, 0);
+        puff(Particle.EXPLOSION,core,1,0,0,0,0);
         puff(Particle.EXPLOSION_EMITTER, core, 1, 0, 0, 0, 0);
-        puff(Particle.FLAME, core, 110, radius * 0.45, 0.7, radius * 0.45, 0.09);
-        puff(Particle.LAVA, core, 45, radius * 0.38, 0.45, radius * 0.38, 0.04);
-        puff(Particle.SMOKE, core, 75, radius * 0.42, 0.65, radius * 0.42, 0.035);
+        puff(Particle.FLAME, core, 36, radius * 0.45, 0.7, radius * 0.45, 0.09);
+        puff(Particle.SMALL_FLAME,core,18,radius*.38,.5,radius*.38,.05);
+        puff(Particle.LAVA, core, 30, radius * 0.38, 0.45, radius * 0.38, 0.04);
+        puff(Particle.LARGE_SMOKE,core,16,radius*.42,.65,radius*.42,.035);
         ring(center, radius, 64, 0.0, 0.0, PYRO_GOLD, PYRO_RED, 1.8f);
         shockwave(center, radius * 1.35, 8, PYRO_GOLD, PYRO_RED, Particle.FLAME);
         sound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 0.65f);
@@ -890,17 +912,17 @@ final class Fx {
     void rimebrandShatter(Location l){puff(Particle.SNOWFLAKE,l,65,.8,.8,.8,.1);ring(l,2.2,42,0,0,FROST,FROST,1.7f);sound(l,Sound.BLOCK_GLASS_BREAK,1,.6f);}
     void crystalShot(Location a,Location b){if(!ok(a)||!ok(b))return;Vector v=b.toVector().subtract(a.toVector());double len=Math.min(30,v.length());if(len<.1)return;v.normalize();for(double d=0;d<len;d+=.35)dust(a.clone().add(v.clone().multiply(d)),3,.03,.03,.03,FROST,1.4f);puff(Particle.SNOWFLAKE,b,18,.25,.3,.25,.04);sound(b,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.7f,1.6f);}
     void glacialWarning(Location c,double r){ring(c,r,56,0,0,FROST,FROST,1.5f);puff(Particle.SNOWFLAKE,c,70,r*.4,.4,r*.4,.04);}
-    void glacialImpact(Location c){puff(Particle.SNOWFLAKE,c,70,.7,.8,.7,.1);puff(Particle.END_ROD,c,25,.4,.5,.4,.08);ring(c,2.4,40,0,0,FROST,FROST,1.6f);sound(c,Sound.BLOCK_GLASS_BREAK,1,.5f);}
-    void stoneguard(Location c){ring(c,1.3,36,0,0,EARTH,EARTH,1.6f);puff(Particle.CLOUD,c,25,.6,.8,.6,.05);sound(c,Sound.BLOCK_DEEPSLATE_BREAK,.9f,.8f);}
-    void faultline(Location c){dust(c,12,.4,.08,.4,EARTH,1.5f);puff(Particle.CLOUD,c,8,.3,.15,.3,.03);}
-    void titansGrasp(Location c){ring(c,4,60,0,0,EARTH,EARTH,2f);puff(Particle.CLOUD,c,80,2,.3,2,.06);puff(Particle.CLOUD,c,30,1,.3,1,.04);sound(c,Sound.ENTITY_IRON_GOLEM_ATTACK,1,.6f);}
-    void seedBloom(Location c){puff(Particle.HAPPY_VILLAGER,c,18,.3,.4,.3,.05);puff(Particle.COMPOSTER,c,18,.3,.3,.3,.03);dust(c,16,.35,.2,.35,NATURE,1.3f);sound(c,Sound.ITEM_CROP_PLANT,.8f,1.2f);}
+    void glacialImpact(Location c){puff(Particle.SNOWFLAKE,c,32,.7,.8,.7,.1);dust(c,20,.6,.7,.6,Color.fromRGB(205,240,255),1.2f);blockBurst(c,Material.ICE,8,.45);blockBurst(c,Material.PACKED_ICE,6,.35);blockBurst(c,Material.BLUE_ICE,6,.25);puff(Particle.END_ROD,c,18,.4,.5,.4,.08);ring(c,2.4,32,0,0,FROST,Color.WHITE,1.6f);sound(c,Sound.BLOCK_GLASS_BREAK,1,.5f);}
+    void stoneguard(Location c){ring(c,1.3,32,0,0,EARTH,EARTH,1.6f);blockBurst(c,Material.STONE,12,.45);blockBurst(c,Material.DEEPSLATE,8,.35);puff(Particle.POOF,c,12,.6,.8,.6,.05);dust(c,10,.4,.5,.4,EARTH,1.4f);sound(c,Sound.BLOCK_DEEPSLATE_BREAK,.9f,.8f);}
+    void faultline(Location c){dust(c,12,.4,.08,.4,EARTH,1.5f);blockBurst(c,Material.DIRT,8,.35);blockBurst(c,Material.DEEPSLATE,6,.25);puff(Particle.POOF,c,8,.3,.15,.3,.03);}
+    void titansGrasp(Location c){ring(c,4,40,0,0,EARTH,EARTH,2f);blockBurst(c,Material.STONE,16,1.2);blockBurst(c,Material.DIRT,12,.9);blockBurst(c,Material.DEEPSLATE,12,.7);puff(Particle.POOF,c,18,2,.3,2,.06);dust(c,16,1,.3,1,EARTH,1.6f);sound(c,Sound.ENTITY_IRON_GOLEM_ATTACK,1,.6f);}
+    void seedBloom(Location c){puff(Particle.HAPPY_VILLAGER,c,18,.3,.4,.3,.05);puff(Particle.SPORE_BLOSSOM_AIR,c,12,.3,.4,.3,.03);puff(Particle.COMPOSTER,c,18,.3,.3,.3,.03);dust(c,16,.35,.2,.35,NATURE,1.3f);sound(c,Sound.ITEM_CROP_PLANT,.8f,1.2f);}
     void thornShot(Location a,Location b){if(!ok(a)||!ok(b))return;Vector v=b.toVector().subtract(a.toVector());double len=Math.min(24,v.length());if(len<.1)return;v.normalize();for(double d=0;d<len;d+=.4)dust(a.clone().add(v.clone().multiply(d)),2,.03,.03,.03,NATURE,1.3f);puff(Particle.CRIT,b,8,.2,.2,.2,.02);}
     void verdantSanctuary(Location c){ring(c,6,56,0,0,NATURE,NATURE,1.7f);puff(Particle.HAPPY_VILLAGER,c,45,2,1,2,.04);sound(c,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.8f,1.4f);}
-    void verdantPulse(Location c){ring(c,6,28,0,0,NATURE,NATURE,1.2f);puff(Particle.COMPOSTER,c,12,2,.4,2,.02);}
+    void verdantPulse(Location c){ring(c,6,24,0,0,NATURE,Color.fromRGB(160,255,150),1.2f);puff(Particle.COMPOSTER,c,8,2,.4,2,.02);puff(Particle.HEART,c.clone().add(0,1,0),3,1,.3,1,.01);puff(Particle.SPORE_BLOSSOM_AIR,c,5,1,.3,1,.01);}
     void apexBloom(Location c){ring(c,2.5,44,0,0,NATURE,NATURE,1.8f);puff(Particle.HAPPY_VILLAGER,c.clone().add(0,2,0),55,1,1,1,.06);puff(Particle.CHERRY_LEAVES,c,40,1,1,1,.05);sound(c,Sound.BLOCK_AZALEA_LEAVES_PLACE,1,.7f);}
-    void revelation(Location c,double r){ring(c,r,64,0,0,LIGHT,LIGHT,1.8f);puff(Particle.END_ROD,c,55,r*.4,.5,r*.4,.04);sound(c,Sound.BLOCK_BEACON_ACTIVATE,.8f,1.5f);}
-    void radiantSanctuary(Location c){ring(c,6,64,0,0,LIGHT,LIGHT,1.7f);sphere(c.clone().add(0,1,0),2.5,48,LIGHT,LIGHT,1.4f);sound(c,Sound.BLOCK_BEACON_POWER_SELECT,.9f,1.4f);}
+    void revelation(Location c,double r){ring(c,r,40,0,0,Color.WHITE,LIGHT,1.8f);blend(c,24,r*.25,.5,r*.25,Color.WHITE,LIGHT,1.4f);puff(Particle.END_ROD,c,32,r*.4,.5,r*.4,.04);puff(Particle.ENCHANT,c,24,r*.4,.7,r*.4,.03);sound(c,Sound.BLOCK_BEACON_ACTIVATE,.8f,1.5f);}
+    void radiantSanctuary(Location c){ring(c,6,40,0,0,Color.WHITE,LIGHT,1.7f);sphere(c.clone().add(0,1,0),2.5,36,Color.WHITE,LIGHT,1.4f);puff(Particle.FIREWORK,c.clone().add(0,1,0),16,1.5,1.5,1.5,.04);puff(Particle.ENCHANT,c,18,2,.8,2,.03);sound(c,Sound.BLOCK_BEACON_POWER_SELECT,.9f,1.4f);}
     void radiantPulse(Location c){ring(c,6,40,0,0,LIGHT,LIGHT,1.2f);puff(Particle.END_ROD,c,10,2,.5,2,.02);}
-    void divineReversal(Location c){sphere(c.clone().add(0,1,0),2.5,80,LIGHT,LIGHT,1.7f);ring(c,5,64,0,0,LIGHT,LIGHT,2f);puff(Particle.TOTEM_OF_UNDYING,c,45,1,1,1,.08);sound(c,Sound.ITEM_TOTEM_USE,1,1.2f);}
+    void divineReversal(Location c){sphere(c.clone().add(0,1,0),2.5,40,Color.WHITE,LIGHT,1.7f);ring(c,5,40,0,0,Color.WHITE,LIGHT,2f);puff(Particle.FIREWORK,c.clone().add(0,1,0),18,1,1,1,.08);puff(Particle.ENCHANT,c,20,1,1,1,.04);puff(Particle.TOTEM_OF_UNDYING,c,30,1,1,1,.08);sound(c,Sound.ITEM_TOTEM_USE,1,1.2f);}
 }
