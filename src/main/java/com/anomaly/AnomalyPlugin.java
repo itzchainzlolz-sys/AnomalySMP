@@ -1541,10 +1541,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             fx.domainSeal(new Location(world, (minX + maxX) / 2.0 + 0.5, minY + 1, (minZ + maxZ) / 2.0 + 0.5));
             if (voidDomainBuildTask != null) voidDomainBuildTask.cancel();
             voidDomainBuildTask = null;
-            tell(caster, "&5Void Domain sealed! Players inside are trapped for 20 seconds.");
+            tell(caster, "&5Void Domain sealed! Enemies inside are trapped for 20 seconds.");
             for (Player target : world.getPlayers()) {
                 Location at = target.getLocation();
-                if (isInsideVoidDomain(at)) {
+                if (isInsideVoidDomain(at) && canVoidDomainTrap(target)) {
                     tell(target, "&5You are trapped inside the &dVoid Domain&5 for 20 seconds!");
                     damage(caster, target, getConfig().getDouble("settings.abilities.void.void-domain.damage", 2.0));
                 }
@@ -1554,8 +1554,15 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         return true;
     }
 
+    private boolean canVoidDomainTrap(Player player) {
+        if (player == null || voidDomainCasterId == null || player.getGameMode() == GameMode.CREATIVE
+                || player.getGameMode() == GameMode.SPECTATOR || player.getUniqueId().equals(voidDomainCasterId))
+            return false;
+        return !trusted(voidDomainCasterId, player.getUniqueId());
+    }
+
     private boolean isInsideVoidDomain(Location location) {
-        return voidDomainWorld != null && location.getWorld().equals(voidDomainWorld)
+        return location != null && voidDomainWorld != null && voidDomainWorld.equals(location.getWorld())
                 && location.getBlockX() > voidDomainMinX && location.getBlockX() < voidDomainMaxX
                 && location.getBlockY() > voidDomainMinY && location.getBlockY() < voidDomainMaxY
                 && location.getBlockZ() > voidDomainMinZ && location.getBlockZ() < voidDomainMaxZ;
@@ -1598,7 +1605,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler
     public void onVoidDomainTeleport(org.bukkit.event.player.PlayerTeleportEvent event) {
-        if (!voidDomainActive || !voidDomainSealed || event.getTo() == null) return;
+        if (!voidDomainActive || !voidDomainSealed || event.getTo() == null
+                || !canVoidDomainTrap(event.getPlayer())) return;
         if (isInsideVoidDomain(event.getFrom()) && !isInsideVoidDomain(event.getTo())) {
             event.setCancelled(true);
             tell(event.getPlayer(), "&cThe sealed Void Domain prevents you from escaping.");
@@ -1607,7 +1615,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler
     public void onVoidDomainMove(org.bukkit.event.player.PlayerMoveEvent event) {
-        if (!voidDomainActive || !voidDomainSealed || !isInsideVoidDomain(event.getFrom()) || event.getTo() == null) return;
+        if (!voidDomainActive || !voidDomainSealed || !canVoidDomainTrap(event.getPlayer())
+                || !isInsideVoidDomain(event.getFrom()) || event.getTo() == null) return;
         if (!isInsideVoidDomain(event.getTo())) {
             event.setTo(event.getFrom());
             event.getPlayer().setVelocity(new Vector(0, 0, 0));
