@@ -1356,12 +1356,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double range = getConfig().getDouble(path + ".range", 24);
                 double damageAmount = getConfig().getDouble(path + ".damage", d.stage >= 2 ? 30.0 : 24.0);
                 org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
-                        p.getEyeLocation(), p.getEyeLocation().getDirection(), range, 0.65,
+                        p.getEyeLocation(), p.getEyeLocation().getDirection().normalize(), range, 1.35,
                         entity -> entity instanceof Player target && !target.equals(p)
                                 && !trusted(p.getUniqueId(), target.getUniqueId()));
                 if (ray == null || !(ray.getHitEntity() instanceof Player target)) {
                     d.lightningShotsUsed = 0;
-                    tell(p, "&cLook directly at a player within " + (int) range + " blocks to use Lightning Strike.");
+                    tell(p, "&cAim at an enemy player within " + (int) range + " blocks to use Lightning Strike.");
                     return;
                 }
                 Location hit = target.getLocation().clone().add(0, 1, 0);
