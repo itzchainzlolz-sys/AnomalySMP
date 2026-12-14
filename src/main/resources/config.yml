@@ -13,31 +13,31 @@ settings:
     max-pending-requests: 10
   abilities:
     void:
-      void-collapse: { cooldown: 8, radius: 5.0, damage: 4.0, knockback: 0.9 }
+      void-collapse: { cooldown: 8, radius: 5.0, damage: 5.0, knockback: 0.9 }
       void-step: { cooldown: 12, distance: 10.0 }
       void-domain: { cooldown: 90 }
     voltage:
-      lightning-strike: { cooldown: 10, range: 24.0, radius: 3.5, damage: 4.0 }
-      lightning-strike-plus: { cooldown: 10, range: 28.0, radius: 5.0, damage: 6.0 }
-      flash-dash: { cooldown: 14, distance: 7.0, damage: 2.0 }
-      thunderstorm: { cooldown: 25, strikes: 5, radius: 6.0, damage: 3.0 }
-      thunder-dash: { cooldown: 22, distance: 11.0, damage: 4.0 }
-      godstrike: { cooldown: 90, radius: 10.0, damage: 6.0 }
+      lightning-strike: { cooldown: 10, range: 24.0, radius: 3.5, damage: 5.0 }
+      lightning-strike-plus: { cooldown: 10, range: 28.0, radius: 5.0, damage: 7.0 }
+      flash-dash: { cooldown: 14, distance: 7.0, damage: 3.0 }
+      thunderstorm: { cooldown: 25, strikes: 5, radius: 6.0, damage: 4.0 }
+      thunder-dash: { cooldown: 22, distance: 11.0, damage: 5.0 }
+      godstrike: { cooldown: 90, radius: 10.0, damage: 7.0 }
   voltage:
-    static-charge-seconds: 12
-    static-charge-bonus-damage: 2.0
+    combo-speed-per-hit: 0.006
+    combo-speed-max-stacks: 5
     arc-shield-cooldown-seconds: 18
     arc-shield-reduction: 0.5
-    arc-shield-shock-damage: 1.5
+    arc-shield-shock-damage: 2.0
     overload-chance: 0.15
-    overload-bonus-damage: 2.0
+    overload-bonus-damage: 2.5
   void:
     movement-speed-bonus: 0.02
     knockback-resistance: 0.15
-    kill-heal: 2.0
-    kill-heal-cap: 4.0
+    kill-heal: 8.0
+    kill-heal-cap: 8.0
     dark-matter-chance: 0.12
-    dark-matter-bonus-damage: 2.0
+    dark-matter-bonus-damage: 2.5
   trader:
     enabled: true
   recipes:
