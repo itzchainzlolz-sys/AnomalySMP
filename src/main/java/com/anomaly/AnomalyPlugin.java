@@ -883,7 +883,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-collapse" -> {
                 String path = "settings.abilities.void.void-collapse";
                 if (!ready(p, d, a, getConfig().getInt(path + ".cooldown", 8))) return;
-                double damageAmount = getConfig().getDouble(path + ".damage", 5.0);
+                double damageAmount = getConfig().getDouble(path + ".damage", 16.0);
                 double knockback = getConfig().getDouble(path + ".knockback", 0.9);
                 org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
                         p.getEyeLocation(), p.getEyeLocation().getDirection(), 40.0, 0.65,
@@ -1233,7 +1233,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 18))) return;
                 Location center = player.getLocation().add(0, 1, 0);
                 double radius = getConfig().getDouble(path + ".radius", 6.0);
-                double damageAmount = getConfig().getDouble(path + ".damage", 3.0);
+                double damageAmount = getConfig().getDouble(path + ".damage", 16.0);
                 double push = getConfig().getDouble(path + ".knockback", 1.15);
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, damageAmount);
@@ -1354,19 +1354,22 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
                 int requiredShots = Math.max(1, Math.min(3, d.stage));
                 double range = getConfig().getDouble(path + ".range", 24);
-                double radius = getConfig().getDouble(path + ".radius", 3.5);
-                double damageAmount = getConfig().getDouble(path + ".damage", 5.0);
-                Block targetBlock = p.getTargetBlockExact((int) range);
-                Location hit = targetBlock == null
-                        ? p.getEyeLocation().add(p.getEyeLocation().getDirection().multiply(range))
-                        : targetBlock.getLocation().add(.5, 1, .5);
-                spawnParticle(Particle.ELECTRIC_SPARK, hit, 80, 1, 1, 1, .12);
-                p.getWorld().strikeLightningEffect(hit);
-                for (Entity entity : hit.getWorld().getNearbyEntities(hit, radius, radius, radius)) {
-                    if (entity instanceof Player target && !target.equals(p)
-                            && !trusted(p.getUniqueId(), target.getUniqueId())) damage(p, target, damageAmount);
+                double damageAmount = getConfig().getDouble(path + ".damage", d.stage >= 2 ? 30.0 : 24.0);
+                org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
+                        p.getEyeLocation(), p.getEyeLocation().getDirection(), range, 0.65,
+                        entity -> entity instanceof Player target && !target.equals(p)
+                                && !trusted(p.getUniqueId(), target.getUniqueId()));
+                if (ray == null || !(ray.getHitEntity() instanceof Player target)) {
+                    d.lightningShotsUsed = 0;
+                    tell(p, "&cLook directly at a player within " + (int) range + " blocks to use Lightning Strike.");
+                    return;
                 }
-                playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, .8f, 1.2f);
+                Location hit = target.getLocation().clone().add(0, 1, 0);
+                spawnParticle(Particle.ELECTRIC_SPARK, hit, 100, .65, .8, .65, .14);
+                spawnParticle(Particle.FLASH, hit, 1);
+                p.getWorld().strikeLightningEffect(hit);
+                damage(p, target, damageAmount);
+                playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.0f);
                 d.lightningShotsUsed++;
                 if (d.lightningShotsUsed >= requiredShots) {
                     d.lightningShotsUsed = 0;
@@ -1378,17 +1381,17 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             }
             case "flash-dash", "thunder-dash" -> {String path="settings.abilities.voltage."+a; int cd=getConfig().getInt(path+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
                 double distance = 10.0;
-                double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?3:5);
+                double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?12:16);
                 performDash(p,distance,hitDamage,a.equals("thunder-dash"));}
             case "thunderstorm" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.thunderstorm.cooldown",25)))return;
                 Location center=p.getTargetBlockExact(24)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(24).getLocation();
-                int count=getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes",5);double r=getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius",6),dmg=getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage",4);
+                int count=getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes",5);double r=getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius",6),dmg=getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage",14);
                 for(int i=0;i<count;i++){Location at=center.clone().add((Math.random()-.5)*r*2,0,(Math.random()-.5)*r*2);p.getWorld().strikeLightningEffect(at);spawnParticle(Particle.ELECTRIC_SPARK,at,35,.5,1,.5,.1);}
                 for(Entity entity:center.getWorld().getNearbyEntities(center,r,r,r))if(entity instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);playSound(center,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,1,1);}
             case "godstrike" -> {
                 double radius = Math.max(1.0, getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0));
                 int strikes = Math.max(1, Math.min(100, getConfig().getInt("settings.abilities.voltage.godstrike.strikes", 30)));
-                double strikeDamage = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 7.0));
+                double strikeDamage = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 18.0));
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.voltage.godstrike.cooldown", 90))) return;
                 Location center = p.getLocation().clone();
                 tell(p, "&eGodstrike unleashed! Lightning barrage incoming.");
