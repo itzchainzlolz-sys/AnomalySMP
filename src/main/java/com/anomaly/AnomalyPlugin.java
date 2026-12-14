@@ -1238,7 +1238,6 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private List<Player> targets(Player p, double radius) { return targetsAt(p, p.getLocation(), radius); }
     private List<Player> targetsAt(Player caster, Location center, double radius) {
         if (caster == null || center == null || center.getWorld() == null || !Double.isFinite(radius) || radius <= 0.0) return List.of();
-        radius = radius;
         double squared = radius * radius;
         return center.getWorld().getNearbyEntities(center, radius, radius, radius).stream()
                 .filter(Player.class::isInstance).map(Player.class::cast)
