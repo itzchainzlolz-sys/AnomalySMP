@@ -269,7 +269,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private String randomAnomaly(String avoid) {
         List<String> available = getConfig().getStringList("settings.available-anomalies");
         if (available.isEmpty()) available = List.of("VOID", "VOLTAGE", "AIR", "PYRO");
-        List<String> choices = available.stream().map(v -> v.toUpperCase(Locale.ROOT)).filter(v -> Set.of("VOID", "VOLTAGE", "AIR").contains(v)).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        List<String> choices = available.stream().map(v -> v.toUpperCase(Locale.ROOT)).filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO").contains(v)).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         if (choices.isEmpty()) choices = new ArrayList<>(List.of("VOID", "VOLTAGE", "AIR", "PYRO"));
         if (choices.size() > 1) choices.removeIf(a -> a.equalsIgnoreCase(avoid));
         return choices.get(new Random().nextInt(choices.size()));
@@ -281,7 +281,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (choices.isEmpty()) choices = List.of("VOID", "VOLTAGE", "AIR", "PYRO");
         List<String> display = choices.stream()
                 .map(v -> v.toUpperCase(Locale.ROOT))
-                .filter(v -> Set.of("VOID", "VOLTAGE", "AIR").contains(v))
+                .filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO").contains(v))
                 .distinct()
                 .toList();
         if (display.isEmpty()) display = List.of("VOID", "VOLTAGE", "AIR", "PYRO");
@@ -1580,7 +1580,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;startRollAnimation(p);return true;}
         if(!admin(sender))return true;
         switch(sub){
-            case "give","random"->{if(args.length<2||(sub.equals("give")&&args.length<3)){tell(sender,"&cUsage: /anomaly "+sub+" <player>"+(sub.equals("give")?" <VOID|VOLTAGE|AIR>":""));return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String type=sub.equals("random")?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2].toUpperCase(Locale.ROOT);if(!Set.of("VOID","VOLTAGE","AIR","PYRO").contains(type)){tell(sender,"&cAnomaly must be VOID, VOLTAGE, or AIR.");return true;}assign(t,type);tell(sender,"&aAssigned "+type+" and gave "+t.getName()+" the matching Anomaly item.");}
+            case "give","random"->{if(args.length<2||(sub.equals("give")&&args.length<3)){tell(sender,"&cUsage: /anomaly "+sub+" <player>"+(sub.equals("give")?" <VOID|VOLTAGE|AIR|PYRO>":""));return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String type=sub.equals("random")?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2].toUpperCase(Locale.ROOT);if(!Set.of("VOID","VOLTAGE","AIR","PYRO").contains(type)){tell(sender,"&cAnomaly must be VOID, VOLTAGE, AIR, or PYRO.");return true;}assign(t,type);tell(sender,"&aAssigned "+type+" and gave "+t.getName()+" the matching Anomaly item.");}
             case "rollall"->{int count=0;for(Player t:Bukkit.getOnlinePlayers())if(profile(t.getUniqueId()).anomaly.isBlank()){startRollAnimation(t);count++;}tell(sender,"&aStarted Anomaly rolls for "+count+" eligible online players.");}
             case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int stage=Integer.parseInt(args[2]);if(stage<1||stage>3){tell(sender,"&cStage must be 1, 2, or 3.");return true;}evolve(t,stage);saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
             case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}if(sub.equals("upgrader")&&(args.length<3||!Set.of("2","3").contains(args[2]))){tell(sender,"&cUsage: /anomaly upgrader <player> <2|3>");return true;}if(sub.equals("giveitem")&&args.length<3){tell(sender,"&cUsage: /anomaly giveitem <player> <item>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";if(!Set.of("REROLL","UPGRADER_2","UPGRADER_3","FRAGMENT","CRYSTAL","CORE").contains(kind)){tell(sender,"&cItem must be FRAGMENT, CRYSTAL, CORE, REROLL, or an upgrader.");return true;}Map<Integer,org.bukkit.inventory.ItemStack> leftovers=t.getInventory().addItem(customItem(kind));leftovers.values().forEach(item->t.getWorld().dropItemNaturally(t.getLocation(),item));tell(sender,"&aItem given.");}
