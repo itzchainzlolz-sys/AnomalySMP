@@ -129,7 +129,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void assign(Player p, String type) {
         PlayerData d = profile(p.getUniqueId());
         d.anomaly = type.toUpperCase(Locale.ROOT); d.stage = 1; d.kills = 0; d.deaths = 0;
-        d.slots.clear(); d.abilityCooldowns.clear();
+        d.slots.clear(); d.abilityCooldowns.clear(); d.staticCharged = false; d.chargeStartedAt = System.currentTimeMillis();
+        updateVoidAttributes(p);
         p.sendMessage(msg("&dYour Anomaly is &f" + d.anomaly + "&d."));
         p.getWorld().spawnParticle(Particle.PORTAL, p.getLocation().add(0, 1, 0), 45, .6, 1, .6, .08);
         p.playSound(p.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, .8f, .7f);
@@ -211,7 +212,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             double shock = Math.max(0, getConfig().getDouble("voltage.arc-shield-shock-damage", 1.5));
             victim.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 28, .55, .6, .55, .08);
             victim.getWorld().playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
-            if (shock > 0 && !attacker.equals(victim)) { shieldProcessing.add(victim.getUniqueId()); attacker.damage(shock, victim); shieldProcessing.remove(victim.getUniqueId()); }
+            if (shock > 0 && !attacker.equals(victim)) {
+                shieldProcessing.add(victim.getUniqueId()); shieldProcessing.add(attacker.getUniqueId());
+                try { attacker.damage(shock, victim); } finally { shieldProcessing.remove(victim.getUniqueId()); shieldProcessing.remove(attacker.getUniqueId()); }
+            }
         }
         PlayerData attackerData = profile(attacker.getUniqueId());
         if (attackerData.anomaly.equals("VOLTAGE") && attackerData.staticCharged) {
@@ -316,6 +320,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         spawnTrader(traderLocation);
     }
     private void removeTrader() {
+        if (traderLocation != null) traderLocation.getChunk().load();
         if (traderUuid != null) { Entity entity = Bukkit.getEntity(traderUuid); if (entity != null) entity.remove(); }
         traderUuid = null; traderShouldSpawn = false; saveTraderState(false);
     }
@@ -479,7 +484,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private Location safeDestination(Player p,double distance) {
         Location start=p.getLocation(); Vector dir=start.getDirection().setY(0).normalize();
         for(double d=distance;d>=1;d-=.5){Location at=start.clone().add(dir.clone().multiply(d)); at.setY(start.getY());
-            if(start.getWorld().getWorldBorder().isInside(at) && at.getBlock().isPassable()&&at.clone().add(0,1,0).getBlock().isPassable()&&at.clone().subtract(0,1,0).getBlock().getType().isSolid())return at;}
+            Material feet = at.getBlock().getType(); Material head = at.clone().add(0,1,0).getBlock().getType();
+            boolean safe = feet.isPassable() && head.isPassable() && at.clone().subtract(0,1,0).getBlock().getType().isSolid()
+                    && feet != Material.LAVA && feet != Material.FIRE && feet != Material.SOUL_FIRE
+                    && feet != Material.CACTUS && feet != Material.MAGMA_BLOCK && feet != Material.POWDER_SNOW;
+            if(start.getWorld().getWorldBorder().isInside(at) && safe)return at;}
         return null;
     }
 
@@ -553,7 +562,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "rollall"->{for(Player t:Bukkit.getOnlinePlayers())if(profile(t.getUniqueId()).anomaly.isBlank())assign(t,randomAnomaly(""));tell(sender,"&aRolled eligible online players.");}
             case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{evolve(t,Integer.parseInt(args[2]));saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
             case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";t.getInventory().addItem(customItem(kind));tell(sender,"&aItem given.");}
-            case "reset"->{if(args.length<2){tell(sender,"&cUsage: /anomaly reset <player>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}data.remove(t.getUniqueId());saveAll();tell(sender,"&aAnomaly data reset for "+t.getName()+".");}
+            case "reset"->{if(args.length<2){tell(sender,"&cUsage: /anomaly reset <player>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}data.remove(t.getUniqueId());updateVoidAttributes(t);saveAll();tell(sender,"&aAnomaly progression reset for "+t.getName()+". Inventory and unrelated player data were not changed.");}
             case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long seconds=Math.max(0,Long.parseLong(args[2]));long end=System.currentTimeMillis()+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
             case "ability"->{if(args.length<4){tell(sender,"&cUsage: /anomaly ability <player> <slot> <ability>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int slot=Integer.parseInt(args[2]);String ability=args[3].toLowerCase(Locale.ROOT).replace('_','-');PlayerData d=profile(t.getUniqueId());if(slot<1||slot>3||!abilityAllowed(d.anomaly,ability)){tell(sender,"&cInvalid slot or ability for that player's Anomaly.");return true;}d.slots.put(slot,ability);saveAll();tell(sender,"&aEquipped "+ability+" in slot "+slot+" for "+t.getName()+".");}catch(NumberFormatException ex){tell(sender,"&cSlot must be 1, 2, or 3.");}}
             case "reload"->{reloadConfig();tell(sender,"&aConfiguration reloaded.");for(Player online:Bukkit.getOnlinePlayers())updateVoidAttributes(online);}
