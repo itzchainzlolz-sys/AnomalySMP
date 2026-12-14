@@ -1349,14 +1349,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private Location safeDestination(Player p, double distance) {
         Location start = p.getLocation();
-        // Void Step follows the direction the player is facing horizontally; looking up/down
-        // must never change the destination height.
         Vector direction = start.getDirection().setY(0);
-        // Looking almost straight up/down still uses the player's facing yaw.
-        if (direction.lengthSquared() < 0.0001) {
+        if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getZ()) || direction.lengthSquared() < 0.0001) {
             double yaw = Math.toRadians(start.getYaw());
             direction = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
         }
+        if(direction.lengthSquared()<1.0E-8) return null;
         direction.normalize();
 
         // Try the farthest clear point first, then shorten the teleport if obstructed.
@@ -1374,7 +1372,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     && feet != Material.CACTUS && feet != Material.MAGMA_BLOCK && feet != Material.POWDER_SNOW
                     && head != Material.LAVA && head != Material.FIRE && head != Material.SOUL_FIRE;
             if (start.getWorld().getWorldBorder().isInside(destination) && safe
-                    && destination.clone().add(0.0, 0.9, 0.0).getBlock().isPassable()) return destination;
+                    && destination.clone().add(0.0, 0.9, 0.0).getBlock().isPassable()
+                    && destination.clone().add(0.3,0,0).getBlock().isPassable()
+                    && destination.clone().add(-0.3,0,0).getBlock().isPassable()
+                    && destination.clone().add(0,0,0.3).getBlock().isPassable()
+                    && destination.clone().add(0,0,-0.3).getBlock().isPassable()) return destination;
         }
         return null;
     }
@@ -1403,9 +1405,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location current = player.getLocation();
                 Location ahead = current.clone().add(dashDirection.clone().multiply(1.15));
                 Location aheadHead = ahead.clone().add(0, 1, 0);
-                if (!world.getWorldBorder().isInside(ahead)
+                if (!world.isChunkLoaded(ahead.getBlockX() >> 4,ahead.getBlockZ() >> 4)
+                        || !world.getWorldBorder().isInside(ahead)
                         || !ahead.getBlock().isPassable()
-                        || !aheadHead.getBlock().isPassable()) {
+                        || !aheadHead.getBlock().isPassable()
+                        || !ahead.clone().add(0.3,0,0).getBlock().isPassable()
+                        || !ahead.clone().add(-0.3,0,0).getBlock().isPassable()
+                        || !ahead.clone().add(0,0,0.3).getBlock().isPassable()
+                        || !ahead.clone().add(0,0,-0.3).getBlock().isPassable()) {
                     Vector velocity = player.getVelocity();
                     player.setVelocity(new Vector(0, velocity.getY(), 0));
                     cancel();
@@ -1654,9 +1661,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
                 Location current = player.getLocation();
                 Location ahead = current.clone().add(direction.clone().multiply(1.0));
-                if (!world.getWorldBorder().isInside(ahead)
+                if (!world.isChunkLoaded(ahead.getBlockX() >> 4,ahead.getBlockZ() >> 4)
+                        || !world.getWorldBorder().isInside(ahead)
                         || !ahead.getBlock().isPassable()
-                        || !ahead.clone().add(0, 1, 0).getBlock().isPassable()) {
+                        || !ahead.clone().add(0, 1, 0).getBlock().isPassable()
+                        || !ahead.clone().add(0.3, 0, 0).getBlock().isPassable()
+                        || !ahead.clone().add(-0.3, 0, 0).getBlock().isPassable()
+                        || !ahead.clone().add(0, 0, 0.3).getBlock().isPassable()
+                        || !ahead.clone().add(0, 0, -0.3).getBlock().isPassable()) {
                     Vector velocity = player.getVelocity();
                     player.setVelocity(new Vector(0, velocity.getY(), 0));
                     cancel();
