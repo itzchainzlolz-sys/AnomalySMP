@@ -1261,7 +1261,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (launched) {
             player.setVelocity(new Vector(0, -1.8, 0));
         } else {
-            player.setVelocity(new Vector(0, Math.max(0.65, getConfig().getDouble(path + ".launch-height", 1.65)), 0));
+            player.setVelocity(new Vector(0, Math.max(0.65, getConfig().getDouble(path + ".launch-height", 2.65)), 0));
         }
         new org.bukkit.scheduler.BukkitRunnable() {
             int ticks = 0;
