@@ -50,7 +50,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Map<String, Long> cooldowns = new HashMap<>();
     private final Set<UUID> abilityDamageCasters = new HashSet<>();
     private final Set<UUID> shieldProcessing = new HashSet<>();
-    private final Set<UUID> airDoubleJumpUsed = new HashSet<>();
+    private final Map<UUID, Long> airDoubleJumpCooldowns = new HashMap<>();
     private final Set<UUID> rollingPlayers = new HashSet<>();
     private final Map<String, BlockState> voidDomainOriginalBlocks = new LinkedHashMap<>();
     private final Set<String> voidDomainProtectedBlocks = new HashSet<>();
@@ -173,9 +173,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void tickPassives() {
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerData d = profile(p.getUniqueId());
-            if (d.anomaly.equals("AIR")) {
-                if (p.isOnGround()) airDoubleJumpUsed.remove(p.getUniqueId());
-                p.setAllowFlight(p.getGameMode() != GameMode.CREATIVE && p.getGameMode() != GameMode.SPECTATOR && !airDoubleJumpUsed.contains(p.getUniqueId()) && !p.isFlying());
+            if (d.anomaly.equals("AIR") && p.getGameMode() != GameMode.CREATIVE && p.getGameMode() != GameMode.SPECTATOR) {
+                long readyAt = airDoubleJumpCooldowns.getOrDefault(p.getUniqueId(), 0L);
+                if (p.isOnGround() || System.currentTimeMillis() >= readyAt) {
+                    if (!p.isFlying()) p.setAllowFlight(true);
+                } else if (!p.isFlying()) {
+                    p.setAllowFlight(false);
+                }
             }
             if (d.anomaly.equals("VOLTAGE") && d.stage >= 1 && d.voltageHitStacks > 0) {
                 spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 1, 0), 2 + d.voltageHitStacks, .2, .35, .2, .01);
@@ -194,6 +198,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (d.anomaly.equals("VOID") && d.stage >= 1) {
             double knockback = Math.max(0, Math.min(1, getConfig().getDouble("void.knockback-resistance", .15)));
             if (knockback > 0) resistance.addModifier(new AttributeModifier(resistKey, knockback, AttributeModifier.Operation.ADD_NUMBER));
+        }
+        NamespacedKey airResistanceKey = new NamespacedKey(this, "air_knockback_resistance");
+        resistance.getModifiers().stream().filter(m -> airResistanceKey.equals(m.getKey())).toList().forEach(resistance::removeModifier);
+        if (d.anomaly.equals("AIR") && d.stage >= 3) {
+            double knockback = Math.max(0, Math.min(1, getConfig().getDouble("air.stage-3-knockback-resistance", .20)));
+            if (knockback > 0) resistance.addModifier(new AttributeModifier(airResistanceKey, knockback, AttributeModifier.Operation.ADD_NUMBER));
         }
         NamespacedKey voltageKey = new NamespacedKey(this, "voltage_combo_speed");
         speed.getModifiers().stream().filter(m -> voltageKey.equals(m.getKey())).toList().forEach(speed::removeModifier);
@@ -344,7 +354,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (d.anomaly.isBlank() && !d.pendingReroll) startRollAnimation(e.getPlayer());
     }
 
-    @EventHandler public void onQuit(PlayerQuitEvent e) { UUID id=e.getPlayer().getUniqueId(); airDoubleJumpUsed.remove(id); if (profile(id).pendingReroll) finishReroll(e.getPlayer()); org.bukkit.scheduler.BukkitTask task=rollTasks.remove(id); if(task!=null)task.cancel(); rollingPlayers.remove(id); saveAll(); }
+    @EventHandler public void onQuit(PlayerQuitEvent e) { UUID id=e.getPlayer().getUniqueId(); airDoubleJumpCooldowns.remove(id); if (profile(id).pendingReroll) finishReroll(e.getPlayer()); org.bukkit.scheduler.BukkitTask task=rollTasks.remove(id); if(task!=null)task.cancel(); rollingPlayers.remove(id); saveAll(); }
 
     @EventHandler public void onAnomalyDrop(PlayerDropItemEvent e) {
         if (isAnomalyItem(e.getItemDrop().getItemStack())) { e.setCancelled(true); tell(e.getPlayer(), "&cYour Anomaly cannot be dropped."); }
@@ -422,6 +432,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (victim != null) {
             PlayerData victimData = profile(victim.getUniqueId());
             if (attacker != null && !attacker.equals(victim) && !shieldProcessing.contains(victim.getUniqueId())) {
+                if (victimData.anomaly.equals("AIR") && victimData.stage >= 2 && e.getDamager() instanceof Projectile) {
+                    double reduction = Math.max(0, Math.min(.90, getConfig().getDouble("air.stage-2-projectile-reduction", .30)));
+                    e.setDamage(e.getDamage() * (1.0 - reduction));
+                    spawnParticle(Particle.CLOUD, victim.getLocation().add(0, 1, 0), 5, .25, .3, .25, .01);
+                }
                 if (victimData.voltageHitStacks > 0) {
                     victimData.voltageHitStacks = 0;
                     updateVoidAttributes(victim);
@@ -469,6 +484,18 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         PlayerData d = profile(victim.getUniqueId());
         if (d.anomaly.equals("AIR") && e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.FALL) {
             e.setCancelled(true);
+            if (d.stage >= 2 && victim.getFallDistance() >= getConfig().getDouble("air.stage-2-landing-burst-min-fall", 5.0)) {
+                double radius = getConfig().getDouble("air.stage-2-landing-burst-radius", 4.0);
+                double push = getConfig().getDouble("air.stage-2-landing-burst-knockback", .85);
+                Location center = victim.getLocation();
+                for (Player target : targetsAt(victim, center, radius)) {
+                    Vector away = target.getLocation().toVector().subtract(center.toVector());
+                    if (away.lengthSquared() > 0.0001) target.setVelocity(away.normalize().multiply(push).setY(.30));
+                }
+                spawnParticle(Particle.CLOUD, center, 55, radius / 2.0, .35, radius / 2.0, .06);
+                spawnParticle(Particle.SWEEP_ATTACK, center, 5, radius / 2.5, .2, radius / 2.5, 0);
+                playSound(center, Sound.ENTITY_PHANTOM_FLAP, .9f, .75f);
+            }
             return;
         }
         if (d.voltageHitStacks > 0) {
@@ -1141,29 +1168,44 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         UUID id = player.getUniqueId();
         boolean air = profile(id).anomaly.equals("AIR");
         if (!air || player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
-            airDoubleJumpUsed.remove(id);
+            airDoubleJumpCooldowns.remove(id);
             if (player.getGameMode() != GameMode.CREATIVE && player.getGameMode() != GameMode.SPECTATOR) {
                 player.setFlying(false);
                 player.setAllowFlight(false);
             }
             return;
         }
-        if (player.isOnGround()) airDoubleJumpUsed.remove(id);
-        player.setAllowFlight(!airDoubleJumpUsed.contains(id) && !player.isFlying());
+        boolean ready = player.isOnGround() || System.currentTimeMillis() >= airDoubleJumpCooldowns.getOrDefault(id, 0L);
+        if (!player.isFlying()) player.setAllowFlight(ready);
     }
 
     @EventHandler public void onAirDoubleJump(PlayerToggleFlightEvent event) {
         Player player = event.getPlayer();
-        if (!profile(player.getUniqueId()).anomaly.equals("AIR")
+        UUID id = player.getUniqueId();
+        if (!profile(id).anomaly.equals("AIR")
                 || player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) return;
         event.setCancelled(true);
         player.setFlying(false);
-        if (!airDoubleJumpUsed.add(player.getUniqueId())) return;
+        long now = System.currentTimeMillis();
+        long readyAt = airDoubleJumpCooldowns.getOrDefault(id, 0L);
+        if (now < readyAt) {
+            player.setAllowFlight(false);
+            return;
+        }
+        long cooldown = Math.max(0L, getConfig().getLong("air.double-jump-cooldown-seconds", 2L)) * 1000L;
+        airDoubleJumpCooldowns.put(id, now + cooldown);
         player.setAllowFlight(false);
+        Vector forward = player.getLocation().getDirection().setY(0);
+        if (forward.lengthSquared() < 0.0001) forward = player.getVelocity().setY(0);
+        if (forward.lengthSquared() < 0.0001) forward = new Vector(0, 0, 1);
+        forward.normalize().multiply(getConfig().getDouble("air.double-jump-forward-boost", 1.05));
         Vector velocity = player.getVelocity();
-        player.setVelocity(new Vector(velocity.getX(), getConfig().getDouble("air.double-jump-vertical-boost", 0.78), velocity.getZ()));
+        velocity.setX(forward.getX());
+        velocity.setZ(forward.getZ());
+        velocity.setY(getConfig().getDouble("air.double-jump-vertical-boost", 0.68));
+        player.setVelocity(velocity);
         Location at = player.getLocation();
-        spawnParticle(Particle.CLOUD, at, 28, .45, .25, .45, .04);
+        spawnParticle(Particle.CLOUD, at, 32, .45, .25, .45, .04);
         spawnParticle(Particle.SWEEP_ATTACK, at.clone().add(0, .2, 0), 1);
         playSound(at, Sound.ENTITY_PHANTOM_FLAP, .8f, 1.35f);
     }
@@ -1173,8 +1215,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Player player = event.getPlayer();
         if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) return;
         if (player.isOnGround()) {
-            airDoubleJumpUsed.remove(player.getUniqueId());
             if (!player.isFlying()) player.setAllowFlight(true);
+        } else if (!player.isFlying() && System.currentTimeMillis() < airDoubleJumpCooldowns.getOrDefault(player.getUniqueId(), 0L)) {
+            player.setAllowFlight(false);
         }
     }
 
