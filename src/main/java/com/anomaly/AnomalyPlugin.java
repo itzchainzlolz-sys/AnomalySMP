@@ -1665,12 +1665,16 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         return null;
     }
 
-    private void performDash(Player player, double distance, double hitDamage, boolean overcharged) {
+    private boolean performDash(Player player, double distance, double hitDamage, boolean overcharged) {
         // Dash along the full direction the player is looking; no block target is required.
         Location start = player.getLocation();
         // Follow the camera direction directly; no block/entity target is required.
         Vector direction = safeLookDirection(player);
         World world = player.getWorld();
+        if (!isSafePlayerSpace(world, start.clone().add(direction.clone().multiply(1.15)))) {
+            tell(player, "&cThere is no safe space to dash into.");
+            return false;
+        }
         Set<UUID> hit = new HashSet<>();
         final Vector dashDirection = direction.clone();
         final double dashSpeed = overcharged ? 1.9 : 1.7;
@@ -1704,6 +1708,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }.runTaskTimer(this, 0L, 1L);
         playSound(start, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, .65f, overcharged ? .8f : 1.3f);
         fx.dashStart(start, overcharged);
+        return true;
     }
 
     private void refreshAirFlight(Player player) {
@@ -1925,11 +1930,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private boolean performAirDash(Player player) {
         Location start = player.getLocation();
         // Air Dash follows the camera direction and works while looking into open air.
-        Vector direction = player.getEyeLocation().getDirection();
-        if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getY()) || !Double.isFinite(direction.getZ())
-                || !Double.isFinite(direction.lengthSquared()) || direction.lengthSquared() < 1.0E-8) return false;
-        direction.normalize();
+        Vector direction = safeLookDirection(player);
         World world = player.getWorld();
+        if (!isSafePlayerSpace(world, start.clone().add(direction.clone().multiply(1.0)))) {
+            tell(player, "&cThere is no safe space to Air Dash into.");
+            return false;
+        }
         double speed = Math.max(0.5, finiteOr(getConfig().getDouble("settings.abilities.air.air-dash.speed", 1.55), 1.55));
         int duration = Math.max(1, Math.min(20, getConfig().getInt("settings.abilities.air.air-dash.ticks", 6)));
         Set<UUID> hitTargets = new HashSet<>();
@@ -2047,21 +2053,32 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.05f);
                 tell(p, "&bLightning Strike &7— &f" + shotsLeft + "/" + maxShots + " shots remaining.");
             }
-            case "flash-dash", "thunder-dash" -> {String path="settings.abilities.voltage."+a; int cd=getConfig().getInt(path+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
-                double distance = 10.0;
-                double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?12:16);
-                performDash(p,distance,hitDamage,a.equals("thunder-dash"));}
+            case "flash-dash", "thunder-dash" -> {
+                String path = "settings.abilities.voltage." + a;
+                int cooldown = Math.max(1, getConfig().getInt(path + ".cooldown", a.equals("flash-dash") ? 14 : 22));
+                if (!ready(p, d, a, cooldown)) return;
+                double defaultDistance = a.equals("flash-dash") ? 7.0 : 11.0;
+                double distance = Math.max(1.0, finiteOr(getConfig().getDouble(path + ".distance", defaultDistance), defaultDistance));
+                double hitDamage = finiteOr(getConfig().getDouble(path + ".damage", a.equals("flash-dash") ? 12.0 : 16.0),
+                        a.equals("flash-dash") ? 12.0 : 16.0);
+                if (!performDash(p, distance, hitDamage, a.equals("thunder-dash"))) refundCooldown(d, a);
+            }
             case "thunderstorm" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.thunderstorm.cooldown",25)))return;
-                Location center=p.getTargetBlockExact(24)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(24).getLocation();
-                int count=getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes",5);double r=getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius",6),dmg=getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage",14);
+                Block aimedBlock = p.getTargetBlockExact(24);
+                Location center = aimedBlock == null
+                        ? p.getLocation().clone().add(safeLookDirection(p).multiply(8.0))
+                        : aimedBlock.getLocation();
+                int count = Math.max(1, Math.min(10, getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes", 5)));
+                double r = Math.max(1.0, finiteOr(getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius", 6.0), 6.0));
+                double dmg = finiteOr(getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage", 14.0), 14.0);
                 fx.thunderstormCloud(center,r);
                 for(int i=0;i<count;i++){Location at=center.clone().add((Math.random()-.5)*r*2,0,(Math.random()-.5)*r*2);p.getWorld().strikeLightningEffect(at);fx.strikeImpact(at,2.5);}
                 for (Player target : targetsAt(p, center, r)) damage(p, target, dmg);
                 playSound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, 1);}
             case "godstrike" -> {
-                double radius = Math.max(1.0, getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0));
+                double radius = Math.max(1.0, finiteOr(getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0), 10.0));
                 int strikes = Math.max(1, Math.min(100, getConfig().getInt("settings.abilities.voltage.godstrike.strikes", 30)));
-                double strikeDamage = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 28.0));
+                double strikeDamage = Math.max(0.0, finiteOr(getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 28.0), 28.0));
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.voltage.godstrike.cooldown", 90))) return;
                 Location center = p.getLocation().clone();
                 tell(p, "&eGodstrike unleashed! Lightning barrage incoming.");
