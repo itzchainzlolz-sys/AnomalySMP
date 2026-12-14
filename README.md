@@ -1,6 +1,6 @@
 # AnomalySMP
 
-A Paper PvP plugin with three evolving Anomalies: **VOID**, **VOLTAGE**, and **AIR**. The project targets Paper 1.21.11 and Java 21.
+A Paper PvP plugin with eight evolving Anomalies: **VOID**, **VOLTAGE**, **AIR**, **PYRO**, **FROST**, **EARTH**, **NATURE**, and **LIGHT**. The project targets Paper 1.21.11 and Java 21.
 
 ## Build and download
 
@@ -46,7 +46,7 @@ All commands below require `anomaly.admin`.
 
 | Command | Description |
 |---|---|
-| `/anomaly give <player> <VOID|VOLTAGE|AIR>` | Assign a specific Anomaly and give its matching held item |
+| `/anomaly give <player> <VOID|VOLTAGE|AIR|PYRO|FROST|EARTH|NATURE|LIGHT>` | Assign a specific Anomaly and give its matching held item |
 | `/anomaly random <player>` | Assign a random Anomaly |
 | `/anomaly rollall` | Start rolls for eligible online players |
 | `/anomaly setstage <player> <1-3>` | Set a player's stage |
