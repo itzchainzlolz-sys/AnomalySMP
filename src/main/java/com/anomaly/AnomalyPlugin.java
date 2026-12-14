@@ -1305,7 +1305,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-domain" -> {
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.void.void-domain.cooldown", 90))) return;
                 if (voidDomainActive) { refundCooldown(d, a); tell(p, "&cA Void Domain is already active."); return; }
-                createVoidDomain(p);
+                if (!createVoidDomain(p)) { refundCooldown(d, a); return; }
             }
             default -> tell(p, "&cUnknown Void ability.");
         }
@@ -1315,7 +1315,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         return block.getWorld().getUID() + ":" + block.getX() + ":" + block.getY() + ":" + block.getZ();
     }
 
-    private void createVoidDomain(Player caster) {
+    private boolean createVoidDomain(Player caster) {
         World world = caster.getWorld();
         Location origin = caster.getLocation().getBlock().getLocation();
         int radius = Math.max(4, getConfig().getInt("settings.abilities.void.void-domain.radius", 7));
@@ -1325,7 +1325,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         int minY = origin.getBlockY() - 1, maxY = minY + height - 1;
         if (minY < world.getMinHeight() || maxY >= world.getMaxHeight()) {
             tell(caster, "&cThere is not enough room to create a Void Domain here.");
-            return;
+            return false;
         }
 
         voidDomainActive = true;
@@ -1403,6 +1403,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             }
             voidDomainTask = Bukkit.getScheduler().runTaskLater(this, this::restoreVoidDomain, 20L * 20L);
         }, 0L, 2L);
+        return true;
     }
 
     private boolean isInsideVoidDomain(Location location) {
@@ -1682,7 +1683,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "air-dash" -> {
                 String path = "settings.abilities.air.air-dash";
                 if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 8))) return;
-                performAirDash(player);
+                if (!performAirDash(player)) refundCooldown(data, ability);
             }
             case "gale-burst" -> {
                 String path = "settings.abilities.air.gale-burst";
@@ -1763,11 +1764,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 1.1f, 1.5f);
     }
 
-    private void performAirDash(Player player) {
+    private boolean performAirDash(Player player) {
         Location start = player.getLocation();
         // Air Dash follows the camera direction and works while looking into open air.
         Vector direction = player.getEyeLocation().getDirection();
-        if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getY()) || !Double.isFinite(direction.getZ()) || direction.lengthSquared() < 1.0E-8) return;
+        if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getY()) || !Double.isFinite(direction.getZ())
+                || !Double.isFinite(direction.lengthSquared()) || direction.lengthSquared() < 1.0E-8) return false;
         direction.normalize();
         World world = player.getWorld();
         double speed = Math.max(0.5, finiteOr(getConfig().getDouble("settings.abilities.air.air-dash.speed", 1.55), 1.55));
@@ -1793,6 +1795,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }.runTaskTimer(this, 0L, 1L);
         playSound(start, Sound.ENTITY_PHANTOM_FLAP, .9f, 1.7f);
         fx.airDashStart(start);
+        return true;
     }
 
     private void drawCustomLightning(Location origin, Location target) {
