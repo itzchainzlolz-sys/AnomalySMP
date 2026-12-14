@@ -674,12 +674,34 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (item.getAmount() <= 1) p.getInventory().removeItem(item); else item.setAmount(item.getAmount() - 1);
     }
 
+    private String resourcePackModel(String kind) {
+        return switch (kind) {
+            case "ANOMALY_VOID" -> "void_anomaly";
+            case "ANOMALY_VOLTAGE" -> "voltage_anomaly";
+            case "ANOMALY_AIR" -> "air_anomaly";
+            case "ANOMALY_PYRO" -> "pyro_anomaly";
+            case "ANOMALY_FROST" -> "frost_anomaly";
+            case "ANOMALY_EARTH" -> "earth_anomaly";
+            case "ANOMALY_NATURE" -> "nature_anomaly";
+            case "ANOMALY_LIGHT" -> "light_anomaly";
+            case "REROLL" -> "reroll_token";
+            case "UPGRADER_2" -> "stage_2_upgrader";
+            case "UPGRADER_3" -> "stage_3_upgrader";
+            case "FRAGMENT" -> "anomaly_fragment";
+            case "CRYSTAL" -> "void_crystal";
+            case "CORE" -> "ancient_core";
+            default -> null;
+        };
+    }
+
     private org.bukkit.inventory.ItemStack customItem(String kind) {
         Material material = kind.startsWith("ANOMALY_") || kind.equals("REROLL") ? Material.AMETHYST_SHARD : Material.NETHER_STAR;
         org.bukkit.inventory.ItemStack item = new org.bukkit.inventory.ItemStack(material);
         var meta = item.getItemMeta();
         String name = switch (kind) { case "ANOMALY_VOID" -> "&5&lVOID Anomaly"; case "ANOMALY_VOLTAGE" -> "&e&lVOLTAGE Anomaly"; case "ANOMALY_AIR" -> "&b&lAIR Anomaly"; case "ANOMALY_PYRO" -> "&c&lPYRO Anomaly"; case "ANOMALY_FROST" -> "&b&lFROST Anomaly"; case "ANOMALY_EARTH" -> "&6&lEARTH Anomaly"; case "ANOMALY_NATURE" -> "&a&lNATURE Anomaly"; case "ANOMALY_LIGHT" -> "&e&lLIGHT Anomaly"; case "REROLL" -> "&5Anomaly Reroll Token"; case "UPGRADER_2" -> "&dStage 2 Anomaly Upgrader"; case "UPGRADER_3" -> "&5Stage 3 Anomaly Upgrader"; case "FRAGMENT" -> "&dAnomaly Fragment"; case "CRYSTAL" -> "&5Void Crystal"; default -> "&6Ancient Core"; };
         meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
+        String model = resourcePackModel(kind);
+        if (model != null) meta.setItemModel(new NamespacedKey("anomalysmp", model));
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, kind);
         item.setItemMeta(meta); return item;
     }
