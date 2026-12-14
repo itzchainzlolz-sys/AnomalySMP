@@ -883,7 +883,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-collapse" -> {
                 String path = "settings.abilities.void.void-collapse";
                 if (!ready(p, d, a, getConfig().getInt(path + ".cooldown", 8))) return;
-                double damageAmount = getConfig().getDouble(path + ".damage", 16.0);
+                double damageAmount = getConfig().getDouble(path + ".damage", 18.0);
                 double knockback = getConfig().getDouble(path + ".knockback", 0.9);
                 org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
                         p.getEyeLocation(), p.getEyeLocation().getDirection(), 40.0, 0.65,
@@ -1261,7 +1261,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (launched) {
             player.setVelocity(new Vector(0, -1.8, 0));
         } else {
-            player.setVelocity(new Vector(0, Math.max(0.65, getConfig().getDouble(path + ".launch-height", 0.85)), 0));
+            player.setVelocity(new Vector(0, Math.max(0.65, getConfig().getDouble(path + ".launch-height", 1.65)), 0));
         }
         new org.bukkit.scheduler.BukkitRunnable() {
             int ticks = 0;
@@ -1292,7 +1292,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location center = player.getLocation().clone();
                 center.setY(Math.floor(center.getY()) + 0.25);
                 double radius = getConfig().getDouble(path + ".radius", 5.0);
-                double damageAmount = getConfig().getDouble(path + ".damage", 5.0);
+                double damageAmount = getConfig().getDouble(path + ".damage", 30.0);
                 double knockback = getConfig().getDouble(path + ".knockback", 1.25);
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, damageAmount);
