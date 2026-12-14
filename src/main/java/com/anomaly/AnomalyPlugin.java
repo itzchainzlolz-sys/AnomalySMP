@@ -1046,25 +1046,50 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "godstrike" -> {
                 double radius = Math.max(1.0, getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0));
                 int strikes = Math.max(1, Math.min(100, getConfig().getInt("settings.abilities.voltage.godstrike.strikes", 30)));
+                double strikeDamage = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 7.0));
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.voltage.godstrike.cooldown", 90))) return;
                 Location center = p.getLocation().clone();
+                Set<UUID> alreadyHit = new HashSet<>();
                 tell(p, "&eGodstrike unleashed! Lightning barrage incoming.");
                 playSound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, 1);
 
-                // Scatter visual lightning around the caster; this ability does not target players.
                 new org.bukkit.scheduler.BukkitRunnable() {
                     int remaining = strikes;
                     @Override public void run() {
-                        if (!p.isOnline() || remaining-- <= 0) {
+                        if (!p.isOnline() || remaining-- <= 0 || !center.getWorld().equals(p.getWorld())) {
                             cancel();
                             return;
                         }
-                        double angle = ThreadLocalRandom.current().nextDouble(Math.PI * 2.0);
-                        double distance = Math.sqrt(ThreadLocalRandom.current().nextDouble()) * radius;
-                        int x = center.getBlockX() + (int) Math.round(Math.cos(angle) * distance);
-                        int z = center.getBlockZ() + (int) Math.round(Math.sin(angle) * distance);
-                        Location strikeAt = center.getWorld().getHighestBlockAt(x, z).getLocation().add(0.5, 1, 0.5);
-                        center.getWorld().strikeLightningEffect(strikeAt);
+                        List<Player> targets = center.getWorld().getNearbyEntities(p.getLocation(), radius, radius, radius).stream()
+                                .filter(entity -> entity instanceof Player)
+                                .map(entity -> (Player) entity)
+                                .filter(target -> !target.equals(p) && target.isOnline()
+                                        && !trusted(p.getUniqueId(), target.getUniqueId()))
+                                .toList();
+                        List<Player> notYetHit = targets.stream()
+                                .filter(target -> !alreadyHit.contains(target.getUniqueId()))
+                                .toList();
+
+                        Location strikeAt;
+                        if (!notYetHit.isEmpty()) {
+                            Player target = notYetHit.get(ThreadLocalRandom.current().nextInt(notYetHit.size()));
+                            alreadyHit.add(target.getUniqueId());
+                            strikeAt = target.getLocation().clone();
+                            center.getWorld().strikeLightningEffect(strikeAt);
+                            if (strikeDamage > 0) damage(p, target, strikeDamage);
+                        } else if (!targets.isEmpty()) {
+                            Player target = targets.get(ThreadLocalRandom.current().nextInt(targets.size()));
+                            strikeAt = target.getLocation().clone();
+                            center.getWorld().strikeLightningEffect(strikeAt);
+                        } else {
+                            Location currentCenter = p.getLocation();
+                            double angle = ThreadLocalRandom.current().nextDouble(Math.PI * 2.0);
+                            double distance = Math.sqrt(ThreadLocalRandom.current().nextDouble()) * radius;
+                            int x = currentCenter.getBlockX() + (int) Math.round(Math.cos(angle) * distance);
+                            int z = currentCenter.getBlockZ() + (int) Math.round(Math.sin(angle) * distance);
+                            strikeAt = currentCenter.getWorld().getHighestBlockAt(x, z).getLocation().add(0.5, 1, 0.5);
+                            currentCenter.getWorld().strikeLightningEffect(strikeAt);
+                        }
                         spawnParticle(Particle.ELECTRIC_SPARK, strikeAt.clone().add(0, 1, 0), 24, .45, .8, .45, .08);
                         spawnParticle(Particle.FLASH, strikeAt.clone().add(0, 1, 0), 1);
                         if (remaining <= 0) cancel();
