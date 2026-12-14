@@ -62,7 +62,7 @@ final class Fx {
         if(requested<=0) return 0;
         double density=plugin.getConfig().getDouble("settings.effects.particle-density",1.0);
         if(!Double.isFinite(density)) density=1.0;
-        density=Math.max(0.0,Math.min(1.5,density));
+        density=Math.max(0.0,Math.min(1.0,density));
         if(density==0.0) return 0;
         return Math.min(limit,Math.max(1,(int)Math.round(requested*density)));
     }
@@ -468,7 +468,7 @@ final class Fx {
             public void run() {
                 t++;
                 double r = Math.max(0.2, 1.5 - t * 0.28);
-                ring(old, r, 8, 0.1 + t * 0.3, t * 0.8, VOID_DARK, VOID_LIGHT, 1.2f);
+                ring(old, r, 2, 0.1 + t * 0.3, t * 0.8, VOID_DARK, VOID_LIGHT, 1.2f);
                 if (t >= 5) cancel();
             }
         }, 1L);
@@ -614,14 +614,10 @@ final class Fx {
 
     void tempestTrail(Location at, int tick) {
         if (!ok(at)) return;
-        puff(Particle.CLOUD, at, 2, 0.22, 0.25, 0.22, 0.02);
-        puff(Particle.GUST,at,2,.1,.1,.1,.02);
-        puff(Particle.WHITE_ASH, at, 2, 0.16, 0.2, 0.16, 0.01);
-        for (int strand = 0; strand < 2; strand++) {
-            double a = tick * 0.9 + strand * Math.PI;
-            Location p = at.clone().add(Math.cos(a) * 0.8, 0.6 + Math.sin(tick * 0.5 + strand) * 0.3, Math.sin(a) * 0.8);
-            blend(p, 1, 0, 0, 0, AIR_WHITE, AIR_SKY, 1.3f);
-        }
+        puff(Particle.CLOUD, at, 1, 0.22, 0.25, 0.22, 0.02);
+        Location strand = at.clone().add(Math.cos(tick * 0.9) * 0.8,
+                0.6 + Math.sin(tick * 0.5) * 0.3, Math.sin(tick * 0.9) * 0.8);
+        blend(strand, 1, 0, 0, 0, AIR_WHITE, AIR_SKY, 1.3f);
     }
 
     void tempestImpact(final Location center, final double radius) {
@@ -725,12 +721,9 @@ final class Fx {
         if (!ok(current)) return;
         Location c = current.clone().add(0, 0.9, 0);
         Color accent = overcharged ? VOLT_YELLOW : VOLT_WHITE;
-        for (int i = 0; i < 4; i++) {
-            Location at = c.clone().add(rnd(0.5), rnd(0.6), rnd(0.5));
-            blend(at, 1, 0, 0, 0, VOLT_BLUE, accent, 1.2f);
-        }
-        // Four electric sparks plus four transition-dust points: eight particles per dash tick.
-        puff(Particle.ELECTRIC_SPARK, c, 4, 0.45, 0.55, 0.45, 0.1);
+        Location trail = c.clone().add(rnd(0.5), rnd(0.6), rnd(0.5));
+        blend(trail, 1, 0, 0, 0, VOLT_BLUE, accent, 1.2f);
+        puff(Particle.ELECTRIC_SPARK, c, 1, 0.45, 0.55, 0.45, 0.1);
     }
 
     /** Lighter version for rapid barrages such as Godstrike. */
