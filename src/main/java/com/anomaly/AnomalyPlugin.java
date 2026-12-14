@@ -604,8 +604,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 spawnParticle(Particle.PORTAL,dest,60,.5,1,.5,.1); playSound(dest,Sound.ENTITY_ENDERMAN_TELEPORT,1,1); }
             case "singularity-burst" -> { if(d.stage<3){tell(p,"&cRequires Stage 3.");return;} if(!ready(p,d,a,getConfig().getInt("settings.abilities.void.singularity-burst.cooldown",15)))return;
                 double r=getConfig().getDouble("settings.abilities.void.singularity-burst.radius",7), dmg=getConfig().getDouble("settings.abilities.void.singularity-burst.damage",4);
-                Location c=p.getLocation(); spawnParticle(Particle.DRAGON_BREATH,c,100,1,1,1,.12);
-                for(Player t:targets(p,r)){Vector pull=c.toVector().subtract(t.getLocation().toVector()).normalize().multiply(.8);t.setVelocity(pull);damage(p,t,dmg);}
+                Location c=p.getLocation().clone(); spawnParticle(Particle.DRAGON_BREATH,c,100,1,1,1,.12);
+                for(Player t:targetsAt(p,c,r)){Vector delta=c.toVector().subtract(t.getLocation().toVector());if(delta.lengthSquared()>0.0001)t.setVelocity(delta.normalize().multiply(.8));}
+                Bukkit.getScheduler().runTaskLater(this,()->{if(!p.isOnline()||!p.getWorld().equals(c.getWorld()))return;
+                    for(Player t:targetsAt(p,c,r)){Vector outward=t.getLocation().toVector().subtract(c.toVector());if(outward.lengthSquared()>0.0001)t.setVelocity(outward.normalize().multiply(1.35).setY(.45));damage(p,t,dmg);}
+                    spawnParticle(Particle.EXPLOSION,c,18,1,1,1,.08);spawnParticle(Particle.PORTAL,c,80,1.2,1,1.2,.1);
+                    playSound(c,Sound.ENTITY_GENERIC_EXPLODE,1.0f,.7f);
+                },10L);
                 playSound(c,Sound.ENTITY_WITHER_SHOOT,1,.65f); }
             case "black-hole" -> { if(!ready(p,d,a,getConfig().getInt("settings.abilities.void.black-hole.cooldown",60)))return;
                 Location center=p.getTargetBlockExact(18)==null?p.getLocation().add(p.getLocation().getDirection().multiply(6)):p.getTargetBlockExact(18).getLocation().add(.5,1,.5);
