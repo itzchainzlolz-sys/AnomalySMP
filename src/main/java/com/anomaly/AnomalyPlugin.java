@@ -1001,17 +1001,29 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 int count=getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes",5);double r=getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius",6),dmg=getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage",4);
                 for(int i=0;i<count;i++){Location at=center.clone().add((Math.random()-.5)*r*2,0,(Math.random()-.5)*r*2);p.getWorld().strikeLightningEffect(at);spawnParticle(Particle.ELECTRIC_SPARK,at,35,.5,1,.5,.1);}
                 for(Entity entity:center.getWorld().getNearbyEntities(center,r,r,r))if(entity instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);playSound(center,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,1,1);}
-            case "godstrike" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.godstrike.cooldown",90)))return;
-                double radius=10.0,dmg=getConfig().getDouble("settings.abilities.voltage.godstrike.damage",7);
-                List<Player> marked=targets(p,radius);
-                for(Player t:marked){
-                    Location strikeAt=t.getLocation();
-                    t.getWorld().strikeLightningEffect(strikeAt);
-                    spawnParticle(Particle.ELECTRIC_SPARK,strikeAt,45,.6,1,.6,.12);
-                    spawnParticle(Particle.FLASH,strikeAt,2);
-                    damage(p,t,dmg);
+            case "godstrike" -> {
+                double radius = Math.max(1.0, getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0));
+                double dmg = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 7.0));
+                if (!ready(p, d, a, getConfig().getInt("settings.abilities.voltage.godstrike.cooldown", 90))) return;
+                Location center = p.getLocation();
+                double radiusSquared = radius * radius;
+                List<Player> marked = new ArrayList<>();
+                for (Player target : center.getWorld().getPlayers()) {
+                    if (target.equals(p) || !target.isOnline() || target.isDead()
+                            || target.getGameMode() == GameMode.SPECTATOR
+                            || trusted(p.getUniqueId(), target.getUniqueId())) continue;
+                    if (target.getLocation().distanceSquared(center) <= radiusSquared) marked.add(target);
                 }
-                playSound(p.getLocation(),Sound.ENTITY_LIGHTNING_BOLT_THUNDER,1,1);}
+                for (Player target : marked) {
+                    Location strikeAt = target.getLocation().clone();
+                    target.getWorld().strikeLightningEffect(strikeAt);
+                    spawnParticle(Particle.ELECTRIC_SPARK, strikeAt.clone().add(0, 1, 0), 45, .6, 1, .6, .12);
+                    spawnParticle(Particle.FLASH, strikeAt.clone().add(0, 1, 0), 2);
+                    damage(p, target, dmg);
+                }
+                tell(p, "&eGodstrike hit " + marked.size() + " player(s) within " + (int) radius + " blocks.");
+                playSound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, 1);
+            }
             default -> tell(p,"&cUnknown Voltage ability.");
         }
     }
