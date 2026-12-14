@@ -651,10 +651,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private Location safeDestination(Player p,double distance) {
         Location start=p.getLocation(); Vector dir=start.getDirection().setY(0).normalize();
         for(double d=distance;d>=1;d-=.5){Location at=start.clone().add(dir.clone().multiply(d)); at.setY(start.getY());
-            Material feet = at.getBlock().getType(); Material head = at.clone().add(0,1,0).getBlock().getType();
-            boolean safe = at.getBlock().isPassable() && at.clone().add(0,1,0).getBlock().isPassable() && at.clone().subtract(0,1,0).getBlock().getType().isSolid()
+            Material feet = at.getBlock().getType();
+            Material floor = at.clone().subtract(0,1,0).getBlock().getType();
+            boolean safe = at.getBlock().isPassable() && at.clone().add(0,1,0).getBlock().isPassable() && floor.isSolid()
                     && feet != Material.LAVA && feet != Material.FIRE && feet != Material.SOUL_FIRE
-                    && feet != Material.CACTUS && feet != Material.MAGMA_BLOCK && feet != Material.POWDER_SNOW;
+                    && feet != Material.CACTUS && feet != Material.MAGMA_BLOCK && feet != Material.POWDER_SNOW
+                    && floor != Material.MAGMA_BLOCK && floor != Material.CAMPFIRE && floor != Material.SOUL_CAMPFIRE;
             if(start.getWorld().getWorldBorder().isInside(at) && safe)return at;}
         return null;
     }
