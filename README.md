@@ -95,6 +95,45 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
 | **NATURE** | Seed of Ruin | Verdant Sanctuary | Apex Bloom |
 | **LIGHT** | Revelation | Radiant Sanctuary | Divine Reversal |
 
+### Ability behavior
+
+- **VOID**
+  - **Void Collapse:** Locks onto the player you are looking at, deals heavy damage, and knocks them back.
+  - **Void Step:** Teleports to the nearest safe clear position and releases a damaging pulse at the destination.
+  - **Void Domain:** Builds a temporary black-concrete arena around the caster. Players still inside when it seals are trapped for 20 seconds and take seal damage. Original boundary blocks are restored when the domain ends or the plugin shuts down.
+- **VOLTAGE**
+  - **Lightning Strike:** Stage 1 stores one shot, Stage 2 stores two, and Stage 3 stores three. Each click fires exactly one bolt; the cooldown starts after the last shot.
+  - **Flash Dash:** A fast forward dash that damages each player it hits once.
+  - **Thunderstorm:** Calls multiple visual lightning strikes over the targeted area and damages players in its radius.
+  - **Thunder Dash:** A stronger, longer dash that damages each player it hits once.
+  - **Godstrike:** Charges a storm and unleashes a rapid lightning barrage around the caster.
+- **AIR**
+  - **Air Dash:** Dashes in the direction of the camera, damages players contacted along the path, and stops before unsafe blocks.
+  - **Gale Burst:** Releases a radial wind blast that damages and launches nearby enemies.
+  - **Tempest Slam:** Launches the caster, dives toward the ground, then creates a damaging landing shockwave.
+- **PYRO**
+  - **Flame Burst:** Fires a focused flame wave that damages and ignites the player directly in its path.
+  - **Magma Eruption:** Erupts a damaging ring of magma and fire at the targeted location.
+  - **Meteor Crash:** Creates a large fiery impact with damage, knockback, and burning.
+- **FROST**
+  - **Rimebrand:** Marks the targeted player; repeated hits build stacks until the mark shatters for damage.
+  - **Crystal Arsenal:** Fires a sequence of tracking crystal shots at the targeted player.
+  - **Glacial Cataclysm:** Creates a warning ring followed by seven icy impact zones.
+- **EARTH**
+  - **Stoneguard:** Activates damage reduction and a close-range impact pulse.
+  - **Faultline:** Sends a ground fissure forward, damaging each player it reaches once.
+  - **Titan's Grasp:** Slams the targeted area with a heavy earth burst.
+- **NATURE**
+  - **Seed of Ruin:** Sends repeated thorn strikes into enemies in the targeted area.
+  - **Verdant Sanctuary:** Heals the caster and mutually trusted allies in its radius, with an initial thorn pulse against enemies.
+  - **Apex Bloom:** Repeatedly sends thorn strikes into enemies in range.
+- **LIGHT**
+  - **Revelation:** Reveals nearby enemies with Glowing and releases a light pulse.
+  - **Radiant Sanctuary:** Grants resistance to the caster and mutually trusted allies while releasing a damaging light pulse.
+  - **Divine Reversal:** Converts stored incoming damage into an absorption shield for the caster and allies, then reflects damage outward.
+
+Every ability damage application has a minimum base value of **2.0 health points (one heart)** before armor, Protection enchantments, and other damage reductions are applied. Stronger abilities retain their higher configured damage.
+
 ### Additional VOLTAGE abilities
 
 At Stage 3, VOLTAGE's main-hand right-click defaults to **Thunder Dash**. VOLTAGE also contains **Thunderstorm** and the Stage 2 **Lightning Strike+** compatibility ability; these are valid slot-assignment choices when unlocked. Lightning Strike itself grants one shot per cast at Stage 1, two at Stage 2, and three at Stage 3; each click fires one strike, and the cooldown begins after the final shot in that stage's set.
