@@ -34,6 +34,7 @@ final class Fx {
     static final Color VOLT_BLUE = Color.fromRGB(70, 170, 255);
     static final Color VOLT_WHITE = Color.fromRGB(235, 248, 255);
     static final Color VOLT_YELLOW = Color.fromRGB(255, 232, 90);
+    static final Color VOLT_CYAN = Color.fromRGB(75, 255, 230);
     // Pyro palette
     static final Color PYRO_GOLD = Color.fromRGB(255, 205, 65);
     static final Color PYRO_ORANGE = Color.fromRGB(255, 105, 15);
@@ -55,6 +56,21 @@ final class Fx {
 
     private boolean particlesOn() {
         return plugin.getConfig().getBoolean("settings.effects.particles-enabled", true);
+    }
+
+    private int particleCount(int requested, int limit) {
+        if(requested<=0) return 0;
+        double density=plugin.getConfig().getDouble("settings.effects.particle-density",1.0);
+        if(!Double.isFinite(density)) density=1.0;
+        density=Math.max(0.0,Math.min(1.5,density));
+        if(density==0.0) return 0;
+        return Math.min(limit,Math.max(1,(int)Math.round(requested*density)));
+    }
+
+    private void blockBurst(Location location, Material material, int requested, double spread) {
+        if(!particlesOn()||!ok(location)||material==null) return;
+        int count=particleCount(requested,40);
+        if(count>0) location.getWorld().spawnParticle(Particle.BLOCK,location,count,spread,spread,spread,0,material.createBlockData());
     }
 
     private boolean soundsOn() {
@@ -81,18 +97,18 @@ final class Fx {
 
     void dust(Location l, int count, double ox, double oy, double oz, Color color, float size) {
         if (!particlesOn() || !ok(l)) return;
-        l.getWorld().spawnParticle(Particle.DUST, l, count, ox, oy, oz, 0, new Particle.DustOptions(color, size));
+        int scaled=particleCount(count,40); if(scaled>0) l.getWorld().spawnParticle(Particle.DUST, l, scaled, ox, oy, oz, 0, new Particle.DustOptions(color, size));
     }
 
     void blend(Location l, int count, double ox, double oy, double oz, Color from, Color to, float size) {
         if (!particlesOn() || !ok(l)) return;
-        l.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, l, count, ox, oy, oz, 0,
+        int scaled=particleCount(count,40); if(scaled>0) l.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, l, scaled, ox, oy, oz, 0,
                 new Particle.DustTransition(from, to, size));
     }
 
     void puff(Particle particle, Location l, int count, double ox, double oy, double oz, double speed) {
         if (!particlesOn() || !ok(l)) return;
-        l.getWorld().spawnParticle(particle, l, count, ox, oy, oz, speed);
+        int scaled=particleCount(count,40); if(scaled>0) l.getWorld().spawnParticle(particle, l, scaled, ox, oy, oz, speed);
     }
 
     /** One particle that travels in the given direction (count 0 means the offset is a velocity). */
@@ -123,6 +139,8 @@ final class Fx {
 
     void ring(Location c, double radius, int points, double yOffset, double rotation, Color from, Color to, float size) {
         if (!particlesOn() || !ok(c)) return;
+        points=particleCount(points,40);
+        if(points==0) return;
         for (int i = 0; i < points; i++) {
             double a = rotation + (Math.PI * 2.0 * i / points);
             Location at = c.clone().add(Math.cos(a) * radius, yOffset, Math.sin(a) * radius);
@@ -133,6 +151,8 @@ final class Fx {
     /** A flat ring of particles that fly outward from the center. */
     void outwardRing(Particle particle, Location c, int points, double speed) {
         if (!particlesOn() || !ok(c)) return;
+        points=particleCount(points,8);
+        if(points==0) return;
         for (int i = 0; i < points; i++) {
             double a = Math.PI * 2.0 * i / points;
             push(particle, c, Math.cos(a), 0.02, Math.sin(a), speed);
@@ -141,6 +161,8 @@ final class Fx {
 
     void sphere(Location c, double radius, int points, Color from, Color to, float size) {
         if (!particlesOn() || !ok(c)) return;
+        points=particleCount(points,40);
+        if(points==0) return;
         for (int i = 0; i < points; i++) {
             double u = rnd() * 2.0 - 1.0;
             double a = rnd() * Math.PI * 2.0;
@@ -162,7 +184,7 @@ final class Fx {
             public void run() {
                 t++;
                 double r = maxRadius * t / total;
-                int points = Math.max(12, (int) (r * 9.0));
+                int points = particleCount(Math.max(8, (int) (r * 9.0)),8);
                 ring(c, r, points, 0.12, t * 0.25, from, to, 1.35f);
                 if (outward != null && t % 2 == 0) outwardRing(outward, c.clone().add(0, 0.15, 0), Math.max(8, points / 2), 0.12);
                 if (t >= total) cancel();
@@ -202,7 +224,7 @@ final class Fx {
     void skyBolt(Location ground) {
         if (!particlesOn() || !ok(ground)) return;
         double height = 20.0;
-        double step = 0.7;
+        double step = 1.6;
         double jitter = 0.0;
         double ox = 0.0;
         double oz = 0.0;
@@ -228,20 +250,32 @@ final class Fx {
         if ("VOID".equals(anomaly)) return VOID_LIGHT;
         if ("AIR".equals(anomaly)) return AIR_WHITE;
         if ("PYRO".equals(anomaly)) return PYRO_ORANGE;
-        return VOLT_BLUE;
+        if ("FROST".equals(anomaly)) return FROST;
+        if ("EARTH".equals(anomaly)) return EARTH;
+        if ("NATURE".equals(anomaly)) return NATURE;
+        if ("LIGHT".equals(anomaly)) return LIGHT;
+        return VOLT_YELLOW;
     }
 
     private static Color themeSecondary(String anomaly) {
         if ("VOID".equals(anomaly)) return VOID_DARK;
         if ("AIR".equals(anomaly)) return AIR_SKY;
         if ("PYRO".equals(anomaly)) return PYRO_GOLD;
-        return VOLT_YELLOW;
+        if ("FROST".equals(anomaly)) return Color.WHITE;
+        if ("EARTH".equals(anomaly)) return Color.fromRGB(85,65,48);
+        if ("NATURE".equals(anomaly)) return Color.fromRGB(140,255,135);
+        if ("LIGHT".equals(anomaly)) return Color.WHITE;
+        return VOLT_CYAN;
     }
 
     private static Particle themeParticle(String anomaly) {
         if ("VOID".equals(anomaly)) return Particle.REVERSE_PORTAL;
         if ("AIR".equals(anomaly)) return Particle.CLOUD;
         if ("PYRO".equals(anomaly)) return Particle.FLAME;
+        if ("FROST".equals(anomaly)) return Particle.SNOWFLAKE;
+        if ("EARTH".equals(anomaly)) return Particle.POOF;
+        if ("NATURE".equals(anomaly)) return Particle.HAPPY_VILLAGER;
+        if ("LIGHT".equals(anomaly)) return Particle.END_ROD;
         return Particle.ELECTRIC_SPARK;
     }
 
