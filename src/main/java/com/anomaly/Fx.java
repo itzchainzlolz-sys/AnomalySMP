@@ -95,6 +95,11 @@ final class Fx {
         task.runTaskTimer(plugin, 0L, period);
     }
 
+    private void start(Player owner, BukkitRunnable task, long period) {
+        if (!plugin.isEnabled() || owner == null) return;
+        plugin.trackPlayerAbilityTask(owner, task.runTaskTimer(plugin, 0L, period));
+    }
+
     void dust(Location l, int count, double ox, double oy, double oz, Color color, float size) {
         if (!particlesOn() || !ok(l)) return;
         int scaled=particleCount(count,40); if(scaled>0) l.getWorld().spawnParticle(Particle.DUST, l, scaled, ox, oy, oz, 0, new Particle.DustOptions(color, size));
@@ -128,9 +133,11 @@ final class Fx {
         player.playSound(player.getLocation(), s, volume, pitch);
     }
 
-    void privateSoundLater(final Player player, long delayTicks, final Sound s, final float volume, final float pitch) {
-        if (!plugin.isEnabled()) return;
-        Bukkit.getScheduler().runTaskLater(plugin, () -> privateSound(player, s, volume, pitch), Math.max(1L, delayTicks));
+    void privateSoundLater(final Player player, long delayTicks, final Sound sound, final float volume, final float pitch) {
+        if (!plugin.isEnabled() || player == null) return;
+        org.bukkit.scheduler.BukkitTask task = Bukkit.getScheduler().runTaskLater(
+                plugin, () -> privateSound(player, sound, volume, pitch), Math.max(1L, delayTicks));
+        plugin.trackPlayerAbilityTask(player, task);
     }
 
     // ------------------------------------------------------------------
@@ -173,11 +180,15 @@ final class Fx {
     }
 
     /** An expanding ground shockwave ring. */
-    void shockwave(Location center, final double maxRadius, final int ticks, final Color from, final Color to, final Particle outward) {
+    void shockwave(Location center, double maxRadius, int ticks, Color from, Color to, Particle outward) {
+        shockwave(null, center, maxRadius, ticks, from, to, outward);
+    }
+
+    void shockwave(Player owner, Location center, final double maxRadius, final int ticks, final Color from, final Color to, final Particle outward) {
         if (!particlesOn() || !ok(center) || !plugin.isEnabled()) return;
         final Location c = center.clone();
         final int total = Math.max(1, ticks);
-        start(new BukkitRunnable() {
+        BukkitRunnable animation = new BukkitRunnable() {
             int t = 0;
 
             @Override
@@ -190,7 +201,9 @@ final class Fx {
                 if (addOutward) outwardRing(outward, c.clone().add(0, 0.15, 0), 3, 0.12);
                 if (t >= total) cancel();
             }
-        }, 1L);
+        };
+        if (owner == null) start(animation, 1L);
+        else start(owner, animation, 1L);
     }
 
     /** A rising two-strand spiral that follows the player. */
@@ -198,7 +211,7 @@ final class Fx {
                final Color from, final Color to, final Particle accent) {
         if (!particlesOn() || player == null || !plugin.isEnabled()) return;
         final int total = Math.max(1, ticks);
-        start(new BukkitRunnable() {
+        start(player, new BukkitRunnable() {
             int t = 0;
 
             @Override
@@ -289,7 +302,7 @@ final class Fx {
         Color from = stage >= 3 ? GOLD : AIR_TEAL;
         Color to = stage >= 3 ? VOID_LIGHT : VOLT_WHITE;
         helix(p, 24, 1.0, 2.4, from, to, Particle.END_ROD);
-        shockwave(p.getLocation(), stage >= 3 ? 5.5 : 4.0, 8, from, to, Particle.END_ROD);
+        shockwave(p, p.getLocation(), stage >= 3 ? 5.5 : 4.0, 8, from, to, Particle.END_ROD);
         puff(Particle.END_ROD, body, stage >= 3 ? 70 : 45, 0.6, 0.9, 0.6, 0.08);
         sphere(body, 1.6, stage >= 3 ? 70 : 40, from, to, 1.3f);
 
@@ -312,7 +325,7 @@ final class Fx {
         Location body = p.getLocation().add(0, 1, 0);
         puff(Particle.SMOKE, body, 40, 0.5, 0.7, 0.5, 0.03);
         sphere(body, 1.2, 30, ASH_GREY, VOID_DARK, 1.4f);
-        shockwave(p.getLocation(), 3.0, 6, ASH_GREY, VOID_DARK, Particle.SMOKE);
+        shockwave(p, p.getLocation(), 3.0, 6, ASH_GREY, VOID_DARK, Particle.SMOKE);
         privateSound(p, Sound.ENTITY_WITHER_HURT, 0.7f, 0.7f);
         privateSoundLater(p, 5, Sound.BLOCK_RESPAWN_ANCHOR_DEPLETE, 0.8f, 0.7f);
     }
@@ -322,7 +335,7 @@ final class Fx {
         Color b = themeSecondary(anomaly);
         Location body = p.getLocation().add(0, 1, 0);
         helix(p, 20, 1.1, 2.2, a, b, themeParticle(anomaly));
-        shockwave(p.getLocation(), 4.5, 8, a, b, themeParticle(anomaly));
+        shockwave(p, p.getLocation(), 4.5, 8, a, b, themeParticle(anomaly));
         sphere(body, 1.5, 55, a, b, 1.3f);
 
         if ("VOID".equals(anomaly)) {
@@ -689,12 +702,12 @@ final class Fx {
         puff(Particle.SMOKE, body, 6, 0.25, 0.35, 0.25, 0.01);
     }
 
-    void arcShield(Location body) {
-        if (!ok(body)) return;
+    void arcShield(Player owner, Location body) {
+        if (!ok(body) || owner == null) return;
         sphere(body, 1.15, 55, VOLT_BLUE, VOLT_WHITE, 1.1f);
         puff(Particle.ELECTRIC_SPARK, body, 28, 0.55, 0.6, 0.55, 0.08);
         ring(body, 1.1, 24, 0.0, 0.0, VOLT_YELLOW, VOLT_CYAN, 1.1f);
-        if(particlesOn()&&plugin.isEnabled()) start(new BukkitRunnable(){int t=0;public void run(){t++;for(int i=0;i<8;i++){double a=t*.32+i*Math.PI/4;Location at=body.clone().add(Math.cos(a)*1.25,Math.sin(t*.3)*.25,Math.sin(a)*1.25);puff(Particle.ELECTRIC_SPARK,at,1,0,0,0,.01);}if(t>=12)cancel();}},1L);
+        if(particlesOn()&&plugin.isEnabled()) start(owner,new BukkitRunnable(){int t=0;public void run(){if(!owner.isOnline()||owner.isDead()){cancel();return;}t++;for(int i=0;i<8;i++){double a=t*.32+i*Math.PI/4;Location at=body.clone().add(Math.cos(a)*1.25,Math.sin(t*.3)*.25,Math.sin(a)*1.25);puff(Particle.ELECTRIC_SPARK,at,1,0,0,0,.01);}if(t>=12)cancel();}},1L);
         sound(body, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.35f, 1.8f);
     }
 
