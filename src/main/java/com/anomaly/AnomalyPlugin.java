@@ -1277,8 +1277,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 : aimedBlock.getLocation().add(0.5, 1.0, 0.5);
         switch(a){
         case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){refundCooldown(d,a);return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);tell(p,"&bRimebrand marked!");}
-        case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){refundCooldown(d,a);return;}UUID id=t.getUniqueId();int count=getConfig().getInt(path+".crystals",5);Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
-        case "glacial-cataclysm"->{double r=getConfig().getDouble(path+".radius",6);fx.glacialWarning(c,r);for(int i=0;i<7;i++){final int n=i;Bukkit.getScheduler().runTaskLater(this,()->{Location q=c.clone().add(Math.cos(n*6.28/7)*r*.65,0,Math.sin(n*6.28/7)*r*.65);fx.glacialImpact(q);for(Player t:targetsAt(p,q,2))damage(p,t,getConfig().getDouble(path+".damage",12));},10+n*3);}}
+        case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){refundCooldown(d,a);return;}UUID id=t.getUniqueId();int count=Math.max(1,Math.min(12,getConfig().getInt(path+".crystals",5)));Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
+        case "glacial-cataclysm"->{double r=Math.max(1.0,Math.min(10.0,finiteOr(getConfig().getDouble(path+".radius",6),6.0)));fx.glacialWarning(c,r);for(int i=0;i<7;i++){final int n=i;Bukkit.getScheduler().runTaskLater(this,()->{Location q=c.clone().add(Math.cos(n*6.28/7)*r*.65,0,Math.sin(n*6.28/7)*r*.65);fx.glacialImpact(q);for(Player t:targetsAt(p,q,2))damage(p,t,getConfig().getDouble(path+".damage",12));},10+n*3);}}
         case "stoneguard" -> {
             int duration = Math.max(1, getConfig().getInt(path + ".duration", 8));
             stoneguardUntil.put(p.getUniqueId(), System.currentTimeMillis() + duration * 1000L);
@@ -1287,9 +1287,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 damage(p, target, getConfig().getDouble(path + ".damage", 2.0));
             fx.stoneguard(p.getLocation());
         }
-        case "faultline"->{Vector v=p.getLocation().getDirection().setY(0); if (!Double.isFinite(v.getX()) || !Double.isFinite(v.getZ()) || !Double.isFinite(v.lengthSquared()) || v.lengthSquared() < 1.0E-8) { double yaw=Math.toRadians(finiteOr(p.getLocation().getYaw(),0.0)); v=new Vector(-Math.sin(yaw),0,Math.cos(yaw)); } v.normalize(); Set<UUID> hit=new HashSet<>();for(int i=1;i<=getConfig().getInt(path+".range",16);i++){Location q=p.getLocation().clone().add(v.clone().multiply(i));if(!q.getBlock().isPassable())break;fx.faultline(q);for(Player t:targetsAt(p,q,1))if(hit.add(t.getUniqueId()))damage(p,t,getConfig().getDouble(path+".damage",10));}}
+        case "faultline"->{Vector v=p.getLocation().getDirection().setY(0); if (!Double.isFinite(v.getX()) || !Double.isFinite(v.getZ()) || !Double.isFinite(v.lengthSquared()) || v.lengthSquared() < 1.0E-8) { double yaw=Math.toRadians(finiteOr(p.getLocation().getYaw(),0.0)); v=new Vector(-Math.sin(yaw),0,Math.cos(yaw)); } v.normalize(); Set<UUID> hit=new HashSet<>();int range=Math.max(1,Math.min(32,getConfig().getInt(path+".range",16)));for(int i=1;i<=range;i++){Location q=p.getLocation().clone().add(v.clone().multiply(i));if(!q.getBlock().isPassable())break;fx.faultline(q);for(Player t:targetsAt(p,q,1))if(hit.add(t.getUniqueId()))damage(p,t,getConfig().getDouble(path+".damage",10));}}
         case "titans-grasp"->{fx.titansGrasp(c);for(Player t:targetsAt(p,c,getConfig().getDouble(path+".radius",4)))damage(p,t,getConfig().getDouble(path+".damage",18));}
-        case "seed-of-ruin"->{fx.seedBloom(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=getConfig().getInt(path+".duration",8)*2){cancel();return;}List<Player> ts=targetsAt(p,c,getConfig().getDouble(path+".radius",5));if(!ts.isEmpty()){Player t=ts.get(0);fx.thornShot(c,t.getLocation());damage(p,t,getConfig().getDouble(path+".damage",3));}}}.runTaskTimer(this,0,10);}
+        case "seed-of-ruin"->{int duration=Math.max(1,Math.min(20,getConfig().getInt(path+".duration",8)));double radius=Math.max(1.0,finiteOr(getConfig().getDouble(path+".radius",5),5.0));fx.seedBloom(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=duration*2){cancel();return;}List<Player> ts=targetsAt(p,c,radius);if(!ts.isEmpty()){Player t=ts.get(0);fx.thornShot(c,t.getLocation());damage(p,t,getConfig().getDouble(path+".damage",3));}}}.runTaskTimer(this,0,10);}
         case "verdant-sanctuary" -> {
             int duration = Math.max(1, getConfig().getInt(path + ".duration", 10));
             double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 6));
@@ -1310,7 +1310,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
             }.runTaskTimer(this, 0, 20);
         }
-        case "apex-bloom"->{int dur=getConfig().getInt(path+".duration",10);fx.apexBloom(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=dur){cancel();return;}List<Player> ts=targetsAt(p,c,getConfig().getDouble(path+".range",12));if(!ts.isEmpty()){Player t=ts.get(0);fx.thornShot(c,t.getLocation());damage(p,t,getConfig().getDouble(path+".damage",4));}}}.runTaskTimer(this,0,20);}
+        case "apex-bloom"->{int dur=Math.max(1,Math.min(20,getConfig().getInt(path+".duration",10)));double range=Math.max(1.0,finiteOr(getConfig().getDouble(path+".range",12),12.0));fx.apexBloom(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=dur){cancel();return;}List<Player> ts=targetsAt(p,c,range);if(!ts.isEmpty()){Player t=ts.get(0);fx.thornShot(c,t.getLocation());damage(p,t,getConfig().getDouble(path+".damage",4));}}}.runTaskTimer(this,0,20);}
         case "revelation" -> {
             double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 18));
             for (Player target : targets(p, radius)) {
@@ -1369,7 +1369,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
                 Location center = target.getLocation().add(0, 1, 0);
                 fx.voidCollapse(center);
-                damage(p, target, damageAmount);
+                double splashRadius = Math.max(1.0, finiteOr(getConfig().getDouble(path + ".radius", 5.0), 5.0));
+                for (Player nearby : targetsAt(p, target.getLocation(), splashRadius))
+                    damage(p, nearby, damageAmount);
                 Vector outward = target.getLocation().toVector().subtract(p.getLocation().toVector());
                 if (outward.lengthSquared() > 0.0001) target.setVelocity(outward.normalize().multiply(knockback).setY(0.25));
                 playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 0.65f);
@@ -1378,9 +1380,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-step" -> {
                 int cooldown = getConfig().getInt("settings.abilities.void.void-step.cooldown", 12);
                 if (!ready(p, d, a, cooldown)) return;
-                Location destination = safeDestination(p, 10.0);
+                double distance = Math.max(1.0, finiteOr(
+                        getConfig().getDouble("settings.abilities.void.void-step.distance", 10.0), 10.0));
+                Location destination = safeDestination(p, distance);
                 if (destination == null) {
-                    tell(p, "&cNo clear teleport spot within 10 blocks.");
+                    tell(p, "&cNo clear teleport spot within " + (int) Math.ceil(distance) + " blocks.");
                     refundCooldown(d, a);
                     return;
                 }
@@ -1948,7 +1952,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void castVoltage(Player p,String a,PlayerData d) {
         switch(a) {
             case "lightning-strike", "lightning-strike-plus" -> {
-                String path = "settings.abilities.voltage.lightning-strike";
+                String path = "settings.abilities.voltage."
+                        + (a.equals("lightning-strike-plus") ? "lightning-strike-plus" : "lightning-strike");
                 int cooldown = Math.max(1, getConfig().getInt(path + ".cooldown", 10));
                 int maxShots = Math.max(1, Math.min(3, d.stage));
                 long now = System.currentTimeMillis();
@@ -1962,9 +1967,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     d.lightningShotsUsed = 0;
                 }
                 if (d.lightningShotsUsed >= maxShots) d.lightningShotsUsed = 0;
-                double range = Math.max(1.0, getConfig().getDouble(path + ".range", 24.0));
-                double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 3.5));
-                double configuredDamage = Math.max(0.0, getConfig().getDouble(path + ".damage", 24.0));
+                double range = Math.max(1.0, finiteOr(getConfig().getDouble(path + ".range", 24.0), 24.0));
+                double radius = Math.max(1.0, finiteOr(getConfig().getDouble(path + ".radius", 3.5), 3.5));
+                double configuredDamage = Math.max(0.0, finiteOr(getConfig().getDouble(path + ".damage", 24.0), 24.0));
                 Player aimedPlayer = rayTarget(p, range);
                 Block aimedBlock = p.getTargetBlockExact((int) Math.ceil(range));
                 Location hit = aimedPlayer != null
