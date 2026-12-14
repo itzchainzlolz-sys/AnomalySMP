@@ -28,7 +28,14 @@ settings:
       thunder-dash: { cooldown: 22, distance: 11.0, damage: 10.0 }
       godstrike: { cooldown: 90, radius: 10.0, damage: 14.0 }
   air:
-    double-jump-vertical-boost: 0.78
+    double-jump-cooldown-seconds: 2
+    double-jump-forward-boost: 1.05
+    double-jump-vertical-boost: 0.68
+    stage-2-projectile-reduction: 0.30
+    stage-2-landing-burst-min-fall: 5.0
+    stage-2-landing-burst-radius: 4.0
+    stage-2-landing-burst-knockback: 0.85
+    stage-3-knockback-resistance: 0.20
   voltage:
     combo-speed-per-hit: 0.02
     combo-speed-max-stacks: 5
