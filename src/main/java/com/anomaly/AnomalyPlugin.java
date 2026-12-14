@@ -341,6 +341,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private String anomalyItemKind(String anomaly) { return "ANOMALY_" + anomaly.toUpperCase(Locale.ROOT); }
 
+    private boolean hasAnomalyInPlayerInventory(Player player) {
+        return isAnomalyItem(player.getInventory().getItemInOffHand())
+                || Arrays.stream(player.getInventory().getStorageContents()).anyMatch(this::isAnomalyItem)
+                || Arrays.stream(player.getInventory().getArmorContents()).anyMatch(this::isAnomalyItem);
+    }
+
     private boolean isAnomalyItem(org.bukkit.inventory.ItemStack item) {
         if (item == null || !item.hasItemMeta()) return false;
         String kind = item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
@@ -547,7 +553,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         boolean cursor = isAnomalyItem(event.getCursor());
         boolean hotbar = event.getHotbarButton() >= 0
                 && isAnomalyItem(player.getInventory().getItem(event.getHotbarButton()));
-        if (!current && !cursor && !hotbar) return;
+        boolean collectCouldMoveAnomaly = event.getAction() == org.bukkit.event.inventory.InventoryAction.COLLECT_TO_CURSOR
+                && hasAnomalyInPlayerInventory(player);
+        if (!current && !cursor && !hotbar && !collectCouldMoveAnomaly) return;
 
         boolean playerInventory = event.getClickedInventory() == player.getInventory();
         boolean offhandClick = playerInventory && event.getSlot() == 40;
