@@ -83,7 +83,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Objects.requireNonNull(getCommand("anomaly")).setTabCompleter(this);
         getServer().getPluginManager().registerEvents(this, this);
         registerRecipes();
-        getServer().getScheduler().runTaskTimer(this, this::saveAll, 1200L, 1200L);
+        long saveInterval = Math.max(20L, getConfig().getLong("settings.save-interval-seconds", 60L) * 20L);
+        getServer().getScheduler().runTaskTimer(this, this::saveAll, saveInterval, saveInterval);
         getServer().getScheduler().runTaskTimer(this, this::tickPassives, 20L, 20L);
         loadTraderState();
         getServer().getScheduler().runTaskLater(this, this::restoreTrader, 1L);
@@ -335,6 +336,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
     private void registerRecipes() {
         Bukkit.removeRecipe(stage2RecipeKey); Bukkit.removeRecipe(stage3RecipeKey);
+        if (!getConfig().getBoolean("settings.recipes.enabled", true)) return;
         ShapedRecipe stage2 = new ShapedRecipe(stage2RecipeKey, customItem("UPGRADER_2"));
         stage2.shape("FCF", "CAC", "FCF");
         stage2.setIngredient('F', new RecipeChoice.ExactChoice(customItem("FRAGMENT")));
@@ -369,6 +371,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
     @EventHandler public void onCustomCraft(CraftItemEvent e) {
         if (!(e.getRecipe() instanceof ShapedRecipe recipe)) return;
+        if (!getConfig().getBoolean("settings.recipes.enabled", true)) { e.setCancelled(true); if (e.getWhoClicked() instanceof Player p) tell(p, "&cAnomaly crafting is disabled."); return; }
         boolean stage2 = recipe.getKey().equals(stage2RecipeKey), stage3 = recipe.getKey().equals(stage3RecipeKey);
         if (!stage2 && !stage3) return;
         e.setCancelled(true);
@@ -678,14 +681,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}startRollAnimation(p);return true;}
         if(!admin(sender))return true;
         switch(sub){
-            case "give","random"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [VOID|VOLTAGE]");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}assign(t,sub.equals("random")||args.length<3?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2]);}
+            case "give","random"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [VOID|VOLTAGE]");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String type=sub.equals("random")||args.length<3?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2].toUpperCase(Locale.ROOT);if(!Set.of("VOID","VOLTAGE").contains(type)){tell(sender,"&cAnomaly must be VOID or VOLTAGE.");return true;}assign(t,type);}
             case "rollall"->{int count=0;for(Player t:Bukkit.getOnlinePlayers())if(profile(t.getUniqueId()).anomaly.isBlank()){startRollAnimation(t);count++;}tell(sender,"&aStarted Anomaly rolls for "+count+" eligible online players.");}
-            case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{evolve(t,Integer.parseInt(args[2]));saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
-            case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";t.getInventory().addItem(customItem(kind));tell(sender,"&aItem given.");}
+            case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int stage=Integer.parseInt(args[2]);if(stage<1||stage>3){tell(sender,"&cStage must be 1, 2, or 3.");return true;}evolve(t,stage);saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
+            case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";if(!Set.of("REROLL","UPGRADER_2","UPGRADER_3","FRAGMENT","CRYSTAL","CORE").contains(kind)){tell(sender,"&cItem must be FRAGMENT, CRYSTAL, CORE, REROLL, or an upgrader.");return true;}Map<Integer,org.bukkit.inventory.ItemStack> leftovers=t.getInventory().addItem(customItem(kind));leftovers.values().forEach(item->t.getWorld().dropItemNaturally(t.getLocation(),item));tell(sender,"&aItem given.");}
             case "reset"->{if(args.length<2){tell(sender,"&cUsage: /anomaly reset <player>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}data.remove(t.getUniqueId());updateVoidAttributes(t);saveAll();tell(sender,"&aAnomaly progression reset for "+t.getName()+". Inventory and unrelated player data were not changed.");}
             case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long seconds=Math.max(0,Long.parseLong(args[2]));long end=System.currentTimeMillis()+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
             case "ability"->{if(args.length<4){tell(sender,"&cUsage: /anomaly ability <player> <slot> <ability>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int slot=Integer.parseInt(args[2]);String ability=args[3].toLowerCase(Locale.ROOT).replace('_','-');PlayerData d=profile(t.getUniqueId());if(slot<1||slot>3||!abilityAllowed(d.anomaly,ability)){tell(sender,"&cInvalid slot or ability for that player's Anomaly.");return true;}d.slots.put(slot,ability);saveAll();tell(sender,"&aEquipped "+ability+" in slot "+slot+" for "+t.getName()+".");}catch(NumberFormatException ex){tell(sender,"&cSlot must be 1, 2, or 3.");}}
-            case "reload"->{reloadConfig();tell(sender,"&aConfiguration reloaded.");for(Player online:Bukkit.getOnlinePlayers())updateVoidAttributes(online);}
+            case "reload"->{reloadConfig();registerRecipes();tell(sender,"&aConfiguration reloaded.");for(Player online:Bukkit.getOnlinePlayers())updateVoidAttributes(online);}
             case "trader"->{if(args.length<2){tell(sender,"&cUsage: /anomaly trader <spawn|remove|respawn>");return true;}switch(args[1].toLowerCase(Locale.ROOT)){case "spawn"->{if(!(sender instanceof Player p)){tell(sender,"&cOnly a player can choose the Trader spawn location.");return true;}spawnTrader(p.getLocation());tell(sender,"&aAnomaly Trader spawned.");}case "remove"->{removeTrader();tell(sender,"&aAnomaly Trader removed. Its saved location is kept.");}case "respawn"->{if(traderLocation==null){tell(sender,"&cNo saved Trader location. Use /anomaly trader spawn first.");return true;}spawnTrader(traderLocation);tell(sender,"&aAnomaly Trader respawned.");}default->tell(sender,"&cUsage: /anomaly trader <spawn|remove|respawn>");}}
             default -> tell(sender,"&cUnknown command. Use /anomaly.");
         }return true;
@@ -708,6 +711,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             if(max>0 && (trusts.getOrDefault(id,Set.of()).size()>=max || trusts.getOrDefault(oid,Set.of()).size()>=max)){tell(p,"&cOne of you has reached the trust limit.");return;}
             Map<UUID,Long> pending=requests.computeIfAbsent(oid,k->new HashMap<>());
             Long existing=pending.get(id);if(existing!=null&&existing>now){tell(p,"&cYou already have a pending request to that player.");return;}
+            int maxPending=getConfig().getInt("settings.trust.max-pending-requests",10);
+            long pendingCount=pending.values().stream().filter(expiry->expiry>now).count();
+            if(maxPending>0&&pendingCount>=maxPending){tell(p,"&cThat player has too many pending trust requests.");return;}
             if(now-d.lastRequest<getConfig().getLong("settings.trust.request-cooldown-seconds",15)*1000L){tell(p,"&cWait before sending another request.");return;}
             d.lastRequest=now;pending.put(id,now+getConfig().getLong("settings.trust.request-expiry-seconds",120)*1000L);saveTrusts();tell(p,"&aTrust request sent to "+other.getName()+".");tell(other,"&d"+p.getName()+" wants to trust you. Use /anomaly trust accept "+p.getName()+".");}
     }
