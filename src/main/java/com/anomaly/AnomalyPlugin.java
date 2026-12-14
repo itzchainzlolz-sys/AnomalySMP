@@ -699,7 +699,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             e.setCancelled(true);
             if (d.stage >= 2 && victim.getFallDistance() >= getConfig().getDouble("air.stage-2-landing-burst-min-fall", 5.0)) {
                 double radius = getConfig().getDouble("air.stage-2-landing-burst-radius", 4.0);
-                double push = getConfig().getDouble("air.stage-2-landing-burst-knockback", .85);
+                double push = finiteOr(getConfig().getDouble("air.stage-2-landing-burst-knockback", .85), .85);
                 Location center = victim.getLocation();
                 for (Player target : targetsAt(victim, center, radius)) {
                     Vector away = target.getLocation().toVector().subtract(center.toVector());
@@ -1171,6 +1171,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 range, 0.65, entity -> entity instanceof Player target && canAbilityTarget(player, target));
         return hit != null && hit.getHitEntity() instanceof Player target ? target : null;
     }
+
+    private double finiteOr(double value, double fallback) {
+        return Double.isFinite(value) ? value : fallback;
+    }
     private void castNewAnomaly(Player p,String a,PlayerData d){
         String path="settings.abilities."+d.anomaly.toLowerCase(Locale.ROOT)+"."+a; if(!ready(p,d,a,getConfig().getInt(path+".cooldown",20)))return;
         Location c=p.getTargetBlockExact(28)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(28).getLocation().add(.5,1,.5);
@@ -1195,7 +1199,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 String path = "settings.abilities.void.void-collapse";
                 if (!ready(p, d, a, getConfig().getInt(path + ".cooldown", 8))) return;
                 double damageAmount = getConfig().getDouble(path + ".damage", 16.0);
-                double knockback = getConfig().getDouble(path + ".knockback", 0.9);
+                double knockback = finiteOr(getConfig().getDouble(path + ".knockback", 0.9), 0.9);
                 org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
                         p.getEyeLocation(), p.getEyeLocation().getDirection(), 40.0, 0.65,
                         entity -> entity instanceof Player target && canAbilityTarget(p, target));
@@ -1511,11 +1515,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Vector forward = player.getLocation().getDirection().setY(0);
         if (forward.lengthSquared() < 0.0001) forward = player.getVelocity().setY(0);
         if (forward.lengthSquared() < 0.0001) forward = new Vector(0, 0, 1);
-        forward.normalize().multiply(getConfig().getDouble("air.double-jump-forward-boost", 1.05));
+        forward.normalize().multiply(finiteOr(getConfig().getDouble("air.double-jump-forward-boost", 1.05), 1.05));
         Vector velocity = player.getVelocity();
         velocity.setX(forward.getX());
         velocity.setZ(forward.getZ());
-        velocity.setY(getConfig().getDouble("air.double-jump-vertical-boost", 0.68));
+        velocity.setY(finiteOr(getConfig().getDouble("air.double-jump-vertical-boost", 0.68), 0.68));
         player.setVelocity(velocity);
         Location at = player.getLocation();
         fx.airJump(at);
@@ -1585,7 +1589,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location center = block == null ? player.getLocation().add(player.getLocation().getDirection().multiply(range)) : block.getLocation().add(0.5, 0.0, 0.5);
                 double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 6.0));
                 double amount = getConfig().getDouble(path + ".damage", 28.0);
-                double knockback = Math.max(0.0, getConfig().getDouble(path + ".knockback", 1.0));
+                double knockback = Math.max(0.0, finiteOr(getConfig().getDouble(path + ".knockback", 1.0), 1.0));
                 int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 100));
                 if (data.stage >= 2) amount *= Math.max(1.0, getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20));
                 for (Player target : targetsAt(player, center, radius)) {
@@ -1614,7 +1618,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location center = player.getLocation().add(0, 1, 0);
                 double radius = getConfig().getDouble(path + ".radius", 6.0);
                 double damageAmount = getConfig().getDouble(path + ".damage", 18.0);
-                double push = getConfig().getDouble(path + ".knockback", 1.15);
+                double push = finiteOr(getConfig().getDouble(path + ".knockback", 1.15), 1.15);
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, damageAmount);
                     Vector away = target.getLocation().toVector().subtract(player.getLocation().toVector());
@@ -1640,7 +1644,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (launched) {
             player.setVelocity(new Vector(0, -1.8, 0));
         } else {
-            player.setVelocity(new Vector(0, Math.max(0.65, getConfig().getDouble(path + ".launch-height", 2.65)), 0));
+            player.setVelocity(new Vector(0, Math.max(0.65, finiteOr(getConfig().getDouble(path + ".launch-height", 2.65), 2.65)), 0));
         }
         new org.bukkit.scheduler.BukkitRunnable() {
             int ticks = 0;
@@ -1671,7 +1675,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 center.setY(Math.floor(center.getY()) + 0.25);
                 double radius = getConfig().getDouble(path + ".radius", 5.0);
                 double damageAmount = getConfig().getDouble(path + ".damage", 30.0);
-                double knockback = getConfig().getDouble(path + ".knockback", 1.25);
+                double knockback = finiteOr(getConfig().getDouble(path + ".knockback", 1.25), 1.25);
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, damageAmount);
                     Vector away = target.getLocation().toVector().subtract(center.toVector());
@@ -1694,7 +1698,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getY()) || !Double.isFinite(direction.getZ()) || direction.lengthSquared() < 1.0E-8) return;
         direction.normalize();
         World world = player.getWorld();
-        double speed = Math.max(0.5, getConfig().getDouble("settings.abilities.air.air-dash.speed", 1.55));
+        double speed = Math.max(0.5, finiteOr(getConfig().getDouble("settings.abilities.air.air-dash.speed", 1.55), 1.55));
         int duration = Math.max(1, getConfig().getInt("settings.abilities.air.air-dash.ticks", 6));
         new org.bukkit.scheduler.BukkitRunnable() {
             int ticks = 0;
@@ -1735,7 +1739,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Particle.DustOptions electricBlue = new Particle.DustOptions(Color.fromRGB(75, 175, 255), 1.15f);
         Particle.DustOptions electricWhite = new Particle.DustOptions(Color.fromRGB(225, 245, 255), 0.85f);
         Random random = new Random();
-        int segments = Math.max(8, Math.min(10, (int) Math.ceil(length * 0.5)));
+        double density = getConfig().getDouble("settings.effects.particle-density", 1.0);
+        if (!Double.isFinite(density)) density = 1.0;
+        density = Math.max(0.0, Math.min(1.5, density));
+        if (density <= 0.0) return;
+        int segments = Math.max(1, Math.min(15, (int) Math.round(
+                Math.max(8, Math.min(10, (int) Math.ceil(length * 0.5))) * density)));
         for (int i = 1; i <= segments; i++) {
             double progress = (double) i / segments;
             Vector point = start.clone().add(direction.clone().multiply(progress));
