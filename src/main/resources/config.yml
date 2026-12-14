@@ -43,11 +43,6 @@ settings:
     dark-matter-bonus-damage: 2.0
   trader:
     enabled: true
-    # Stage upgrader prices are intentionally unset (0). Configure a material and cost before offering them.
-    stage-2-upgrader-material: NETHERITE_INGOT
-    stage-2-upgrader-cost: 0
-    stage-3-upgrader-material: NETHERITE_INGOT
-    stage-3-upgrader-cost: 0
   recipes:
     enabled: true
     stage-2-fragments: 15
