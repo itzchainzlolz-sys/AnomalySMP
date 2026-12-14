@@ -1264,7 +1264,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private Vector safeLookDirection(Player player) {
         Vector direction = player.getEyeLocation().getDirection();
         if (!isFiniteVector(direction) || direction.lengthSquared() < 1.0E-8) {
-            double yaw = Math.toRadians(player.getLocation().getYaw());
+            double yaw = Math.toRadians(finiteOr(player.getLocation().getYaw(), 0.0));
             direction = new Vector(-Math.sin(yaw), 0.0, Math.cos(yaw));
         }
         return direction.normalize();
@@ -1287,7 +1287,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 damage(p, target, getConfig().getDouble(path + ".damage", 2.0));
             fx.stoneguard(p.getLocation());
         }
-        case "faultline"->{Vector v=p.getLocation().getDirection().setY(0); if (!Double.isFinite(v.getX()) || !Double.isFinite(v.getZ()) || !Double.isFinite(v.lengthSquared()) || v.lengthSquared() < 1.0E-8) { double yaw=Math.toRadians(p.getLocation().getYaw()); v=new Vector(-Math.sin(yaw),0,Math.cos(yaw)); } v.normalize(); Set<UUID> hit=new HashSet<>();for(int i=1;i<=getConfig().getInt(path+".range",16);i++){Location q=p.getLocation().clone().add(v.clone().multiply(i));if(!q.getBlock().isPassable())break;fx.faultline(q);for(Player t:targetsAt(p,q,1))if(hit.add(t.getUniqueId()))damage(p,t,getConfig().getDouble(path+".damage",10));}}
+        case "faultline"->{Vector v=p.getLocation().getDirection().setY(0); if (!Double.isFinite(v.getX()) || !Double.isFinite(v.getZ()) || !Double.isFinite(v.lengthSquared()) || v.lengthSquared() < 1.0E-8) { double yaw=Math.toRadians(finiteOr(p.getLocation().getYaw(),0.0)); v=new Vector(-Math.sin(yaw),0,Math.cos(yaw)); } v.normalize(); Set<UUID> hit=new HashSet<>();for(int i=1;i<=getConfig().getInt(path+".range",16);i++){Location q=p.getLocation().clone().add(v.clone().multiply(i));if(!q.getBlock().isPassable())break;fx.faultline(q);for(Player t:targetsAt(p,q,1))if(hit.add(t.getUniqueId()))damage(p,t,getConfig().getDouble(path+".damage",10));}}
         case "titans-grasp"->{fx.titansGrasp(c);for(Player t:targetsAt(p,c,getConfig().getDouble(path+".radius",4)))damage(p,t,getConfig().getDouble(path+".damage",18));}
         case "seed-of-ruin"->{fx.seedBloom(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=getConfig().getInt(path+".duration",8)*2){cancel();return;}List<Player> ts=targetsAt(p,c,getConfig().getDouble(path+".radius",5));if(!ts.isEmpty()){Player t=ts.get(0);fx.thornShot(c,t.getLocation());damage(p,t,getConfig().getDouble(path+".damage",3));}}}.runTaskTimer(this,0,10);}
         case "verdant-sanctuary" -> {
@@ -1423,6 +1423,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (minY < world.getMinHeight() || maxY >= world.getMaxHeight()) {
             tell(caster, "&cThere is not enough room to create a Void Domain here.");
             return false;
+        }
+        for (int chunkX = minX >> 4; chunkX <= maxX >> 4; chunkX++) {
+            for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
+                if (!world.isChunkLoaded(chunkX, chunkZ)) {
+                    tell(caster, "&cLoad the nearby chunks before creating a Void Domain.");
+                    return false;
+                }
+            }
         }
 
         voidDomainActive = true;
@@ -1582,7 +1590,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Location start = player.getLocation();
         Vector direction = start.getDirection().setY(0);
         if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getZ()) || direction.lengthSquared() < 1.0E-8) {
-            double yaw = Math.toRadians(start.getYaw());
+            double yaw = Math.toRadians(finiteOr(start.getYaw(), 0.0));
             direction = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
         }
         if (!Double.isFinite(direction.lengthSquared()) || direction.lengthSquared() < 1.0E-8) return null;
