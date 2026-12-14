@@ -952,9 +952,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private void performDash(Player player, double distance, double hitDamage, boolean overcharged) {
-        // Keep the dash horizontal so looking up or down cannot turn it into a vertical launch.
+        // Dash along the full direction the player is looking; no block target is required.
         Location start = player.getLocation();
-        Vector direction = start.getDirection().setY(0);
+        Vector direction = start.getDirection();
         if (direction.lengthSquared() < 0.0001) {
             double yaw = Math.toRadians(start.getYaw());
             direction = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
@@ -975,16 +975,16 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
                 Location current = player.getLocation();
                 Location ahead = current.clone().add(dashDirection.clone().multiply(1.15));
+                Location aheadHead = ahead.clone().add(0, 1, 0);
                 if (!world.getWorldBorder().isInside(ahead)
                         || !ahead.getBlock().isPassable()
-                        || !ahead.clone().add(0, 1, 0).getBlock().isPassable()) {
-                    player.setVelocity(new Vector(0, player.getVelocity().getY(), 0));
+                        || !aheadHead.getBlock().isPassable()) {
+                    Vector velocity = player.getVelocity();
+                    player.setVelocity(new Vector(0, velocity.getY(), 0));
                     cancel();
                     return;
                 }
-                Vector currentVelocity = player.getVelocity();
-                player.setVelocity(new Vector(dashDirection.getX() * dashSpeed,
-                        currentVelocity.getY(), dashDirection.getZ() * dashSpeed));
+                player.setVelocity(dashDirection.clone().multiply(dashSpeed));
                 spawnParticle(Particle.ELECTRIC_SPARK, current.clone().add(0, .9, 0),
                         overcharged ? 36 : 28, .45, .55, .45, .08);
                 for (Entity entity : player.getNearbyEntities(1.4, 1.4, 1.4)) {
