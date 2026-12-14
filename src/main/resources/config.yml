@@ -15,9 +15,9 @@ settings:
     void:
       void-burst: { cooldown: 8, radius: 5.0, knockback: 1.4 }
       void-burst-plus: { cooldown: 8, radius: 7.0, knockback: 2.0 }
-      void-step: { cooldown: 12, distance: 6.0 }
+      void-step: { cooldown: 12, distance: 10.0 }
       singularity-burst: { cooldown: 15, radius: 7.0, damage: 4.0, pull-strength: 0.8, blast-knockback: 1.35, blast-delay-ticks: 10 }
-      rift-walk: { cooldown: 20, distance: 12.0 }
+      rift-walk: { cooldown: 20, distance: 10.0 }
       black-hole: { cooldown: 60, radius: 8.0, duration-seconds: 5, damage-per-second: 1.0, pull-strength: 0.25 }
     voltage:
       lightning-strike: { cooldown: 10, range: 24.0, radius: 3.5, damage: 4.0 }
