@@ -1,6 +1,6 @@
 # AnomalySMP
 
-A Paper PvP plugin with two evolving Anomalies: **VOID** and **VOLTAGE**. The project targets Paper 1.21.11 and Java 21.
+A Paper PvP plugin with three evolving Anomalies: **VOID**, **VOLTAGE**, and **AIR**. The project targets Paper 1.21.11 and Java 21.
 
 ## Build and download
 
@@ -46,7 +46,7 @@ All commands below require `anomaly.admin`.
 
 | Command | Description |
 |---|---|
-| `/anomaly give <player> <VOID|VOLTAGE>` | Assign a specific Anomaly |
+| `/anomaly give <player> <VOID|VOLTAGE|AIR>` | Assign a specific Anomaly |
 | `/anomaly random <player>` | Assign a random Anomaly |
 | `/anomaly rollall` | Start rolls for eligible online players |
 | `/anomaly setstage <player> <1-3>` | Set a player's stage |
@@ -80,8 +80,9 @@ All commands below require `anomaly.admin`.
 | VOLTAGE | 1 | Lightning Strike |
 | VOLTAGE | 2 | Lightning Strike+, Flash Dash |
 | VOLTAGE | 3 | Thunderstorm, Thunder Dash, Godstrike |
+| AIR | 1–3 | Air Dash (Shift + Left Click) |
 
-VOID passives: Void Energy, Void Recovery, and Dark Matter. VOLTAGE passives: Static Charge, Arc Shield, and Overload.
+VOID passives: Void Energy, Void Recovery, and Dark Matter. VOLTAGE passives: Static Charge, Arc Shield, and Overload. AIR passive: Double Jump.
 
 ## Permissions
 
