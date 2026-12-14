@@ -1370,8 +1370,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 hit.setY(Math.floor(hit.getY()));
                 spawnParticle(Particle.ELECTRIC_SPARK, hit.clone().add(0, 1, 0), 100, .45, .8, .45, .12);
                 spawnParticle(Particle.FLASH, hit.clone().add(0, 1, 0), 1);
-                // Spawn a real lightning bolt at the target rather than only the cosmetic effect.
-                p.getWorld().strikeLightning(hit);
+                // Spawn the dedicated visible lightning effect; apply ability damage separately below.
+                p.getWorld().strikeLightningEffect(hit);
                 target.setFireTicks(0);
                 damage(p, target, damageAmount);
                 playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.0f);
