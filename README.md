@@ -30,9 +30,9 @@ GitHub Actions builds the plugin on pushes to `main`. To download the latest bui
 | Command | Description |
 |---|---|
 | `/anomaly roll` | Run the Anomaly roller |
-| `/anomaly abilities` | Show your current Anomaly stage and Shift-click ability controls |
+| `/anomaly abilities` | Show your current Anomaly stage and ability controls |
 | `/anomaly progress` | Show kills needed for the next stage and deaths until regression |
-Abilities activate automatically from your Anomaly stage; no equipping or cast command is required. Hold Shift and left-click, right-click, or press F (offhand) as listed by `/anomaly abilities`.
+Your Anomaly passives remain active regardless of where its Gem is stored in your inventory. Use Shift + Left Click for the first ability and Shift + Right Click for the second ability. For the third ability, place your matching Anomaly Gem in your offhand and right-click with an empty main hand. The Gem occupies the offhand slot while in use, so it cannot be used at the same time as a shield.
 | `/anomaly trust <player>` | Send a mutual-trust request |
 | `/anomaly trust accept <player>` | Accept a trust request |
 | `/anomaly trust deny <player>` | Deny a trust request |
@@ -52,7 +52,7 @@ All commands below require `anomaly.admin`.
 | `/anomaly setstage <player> <1-3>` | Set a player's stage |
 | `/anomaly upgrader <player> <2|3>` | Give a Stage 2 or Stage 3 Upgrader |
 | `/anomaly rerolltoken <player>` | Give a Reroll Token |
-| `/anomaly giveitem <player> <item>` | Give FRAGMENT, CRYSTAL, CORE, REROLL, UPGRADER_2, or UPGRADER_3 |
+| `/anomaly giveitem <player> <item>` | Give FRAGMENT, CRYSTAL, CORE, REROLL, UPGRADER_2, UPGRADER_3, GEM_VOID, GEM_VOLTAGE, or GEM_AIR |
 | `/anomaly ability <player> <slot> <ability>` | Set an equipped ability slot |
 | `/anomaly cooldown <player> <seconds>` | Set all ability cooldowns; use 0 to reset them |
 | `/anomaly reset <player>` | Reset Anomaly progression only |
@@ -76,11 +76,13 @@ All commands below require `anomaly.admin`.
 |---|---:|---|
 | VOID | 1 | Void Collapse (Shift + Left Click) |
 | VOID | 2 | Void Collapse (Shift + Left Click), Void Step (Shift + Right Click) |
-| VOID | 3 | Void Collapse (Shift + Left Click), Void Step (Shift + Right Click), Void Domain (Shift + F) |
+| VOID | 3 | Void Collapse (Shift + Left Click), Void Step (Shift + Right Click), Void Domain (Void Gem in offhand + Right Click) |
 | VOLTAGE | 1 | Lightning Strike |
 | VOLTAGE | 2 | Lightning Strike+, Flash Dash |
-| VOLTAGE | 3 | Thunderstorm, Thunder Dash, Godstrike |
-| AIR | 1–3 | Air Dash (Shift + Left Click) |
+| VOLTAGE | 3 | Lightning Strike, Thunder Dash, Godstrike (Voltage Gem in offhand + Right Click) |
+| AIR | 1 | Air Dash (Shift + Left Click) |
+| AIR | 2 | Air Dash (Shift + Left Click), Gale Burst (Shift + Right Click) |
+| AIR | 3 | Air Dash (Shift + Left Click), Gale Burst (Shift + Right Click), Tempest Slam (Air Gem in offhand + Right Click) |
 
 VOID passives: Void Energy, Void Recovery, and Dark Matter. VOLTAGE passives: Static Charge, Arc Shield, and Overload. AIR passive: Double Jump.
 
