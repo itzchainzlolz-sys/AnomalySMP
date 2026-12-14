@@ -239,7 +239,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (activeRoll != null) activeRoll.cancel();
         rollingPlayers.remove(p.getUniqueId());
         d.anomaly = type.toUpperCase(Locale.ROOT); d.stage = 1; d.kills = 0; d.deaths = 0;
-        d.abilityCooldowns.clear(); d.voltageHitStacks = 0; d.pendingReroll = false;
+        d.abilityCooldowns.clear(); d.voltageHitStacks = 0; d.lightningShotsUsed = 0; d.pendingReroll = false;
         updateVoidAttributes(p);
         refreshAirFlight(p);
         giveAnomalyItem(p, d.anomaly);
@@ -451,7 +451,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private void evolve(Player p, int stage) {
-        PlayerData d = profile(p.getUniqueId()); d.stage = Math.min(3, Math.max(1, stage));
+        PlayerData d = profile(p.getUniqueId());
+        int previousStage = d.stage;
+        d.stage = Math.min(3, Math.max(1, stage));
+        if (d.stage != previousStage) {
+            d.lightningShotsUsed = 0;
+            d.abilityCooldowns.remove("lightning-strike");
+        }
         p.sendMessage(msg(getConfig().getString("messages.stage-up", "&aYour Anomaly evolved to Stage %stage%!").replace("%stage%", String.valueOf(d.stage))));
         updateVoidAttributes(p);
         fx.stageUp(p, d.stage);
@@ -1554,13 +1560,49 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void castVoltage(Player p,String a,PlayerData d) {
         switch(a) {
-            case "lightning-strike", "lightning-strike-plus" -> {String path="settings.abilities.voltage.lightning-strike";int cd=getConfig().getInt(path+".cooldown",10);if(!ready(p,d,"lightning-strike",cd))return;
-                double range=getConfig().getDouble(path+".range",24),radius=getConfig().getDouble(path+".radius",3.5),dmg=getConfig().getDouble(path+".damage",4.0);
-                Location hit=p.getTargetBlockExact((int)range)==null?p.getLocation().add(p.getLocation().getDirection().multiply(range)):p.getTargetBlockExact((int)range).getLocation().add(.5,1,.5);
-                int strikes=Math.max(1,Math.min(3,d.stage));
-                for(int i=0;i<strikes;i++){final int delay=i*4;Bukkit.getScheduler().runTaskLater(this,()->{if(!p.isOnline())return;fx.strikeImpact(hit,radius);p.getWorld().strikeLightningEffect(hit);
-                    for(Entity e:hit.getWorld().getNearbyEntities(hit,radius,radius,radius))if(e instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);
-                    playSound(hit,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,.8f,1.2f);},delay);}}
+            case "lightning-strike", "lightning-strike-plus" -> {
+                String path = "settings.abilities.voltage.lightning-strike";
+                int cooldown = Math.max(1, getConfig().getInt(path + ".cooldown", 10));
+                int maxShots = Math.max(1, Math.min(3, d.stage));
+                long now = System.currentTimeMillis();
+                long reloadUntil = d.abilityCooldowns.getOrDefault("lightning-strike", 0L);
+                if (reloadUntil > now) {
+                    tell(p, "&cLightning recharging: " + ((reloadUntil - now + 999L) / 1000L) + "s.");
+                    return;
+                }
+                if (reloadUntil > 0L) {
+                    d.abilityCooldowns.remove("lightning-strike");
+                    d.lightningShotsUsed = 0;
+                }
+                if (d.lightningShotsUsed >= maxShots) d.lightningShotsUsed = 0;
+                double range = Math.max(1.0, getConfig().getDouble(path + ".range", 24.0));
+                double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 3.5));
+                double configuredDamage = Math.max(0.0, getConfig().getDouble(path + ".damage", 24.0));
+                Player aimedPlayer = rayTarget(p, range);
+                Block aimedBlock = p.getTargetBlockExact((int) Math.ceil(range));
+                Location hit = aimedPlayer != null
+                        ? aimedPlayer.getLocation().clone().add(0.0, 0.15, 0.0)
+                        : aimedBlock != null
+                            ? aimedBlock.getLocation().add(0.5, 1.0, 0.5)
+                            : p.getEyeLocation().clone().add(p.getEyeLocation().getDirection().multiply(range));
+                if (hit.getWorld() == null || !hit.getWorld().equals(p.getWorld())) {
+                    tell(p, "&cYour lightning strike has no valid target.");
+                    return;
+                }
+                d.lightningShotsUsed++;
+                int shotsLeft = maxShots - d.lightningShotsUsed;
+                if (shotsLeft == 0) d.abilityCooldowns.put("lightning-strike", now + cooldown * 1000L);
+                Location boltTop = hit.clone().add(0.0, 18.0, 0.0);
+                drawCustomLightning(boltTop, hit);
+                fx.strikeImpact(hit, radius);
+                hit.getWorld().strikeLightningEffect(hit);
+                for (Player target : targetsAt(p, hit, radius)) {
+                    // 50 raw damage leaves at least one heart through full Prot IV diamond armor.
+                    damage(p, target, Math.max(configuredDamage, 50.0));
+                }
+                playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.05f);
+                tell(p, "&bLightning Strike &7— &f" + shotsLeft + "/" + maxShots + " shots remaining.");
+            }
             case "flash-dash", "thunder-dash" -> {String path="settings.abilities.voltage."+a; int cd=getConfig().getInt(path+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
                 double distance = 10.0;
                 double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?12:16);
