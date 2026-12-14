@@ -368,8 +368,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
         if (d.anomaly.equals("VOLTAGE")) {
             if (d.stage <= 1) return input.equals("left") ? "lightning-strike" : null;
-            if (d.stage == 2) return input.equals("left") ? "lightning-strike-plus" : input.equals("right") ? "flash-dash" : null;
-            return input.equals("left") ? "thunderstorm" : input.equals("right") ? "thunder-dash" : input.equals("offhand") ? "godstrike" : null;
+            if (d.stage == 2) return input.equals("left") ? "lightning-strike" : input.equals("right") ? "flash-dash" : null;
+            return input.equals("left") ? "lightning-strike" : input.equals("right") ? "thunder-dash" : input.equals("offhand") ? "godstrike" : null;
         }
         return null;
     }
@@ -766,12 +766,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void castVoltage(Player p,String a,PlayerData d) {
         switch(a) {
-            case "lightning-strike", "lightning-strike-plus" -> {boolean upgraded=a.equals("lightning-strike-plus");String path=upgraded?"settings.abilities.voltage.lightning-strike-plus":"settings.abilities.voltage.lightning-strike";int cd=getConfig().getInt(path+".cooldown",10);if(!ready(p,d,a,cd))return;
-                double range=getConfig().getDouble(path+".range",24),radius=getConfig().getDouble(path+".radius",upgraded?5.0:3.5),dmg=getConfig().getDouble(path+".damage",upgraded?6.0:4.0);
+            case "lightning-strike", "lightning-strike-plus" -> {String path="settings.abilities.voltage.lightning-strike";int cd=getConfig().getInt(path+".cooldown",10);if(!ready(p,d,"lightning-strike",cd))return;
+                double range=getConfig().getDouble(path+".range",24),radius=getConfig().getDouble(path+".radius",3.5),dmg=getConfig().getDouble(path+".damage",4.0);
                 Location hit=p.getTargetBlockExact((int)range)==null?p.getLocation().add(p.getLocation().getDirection().multiply(range)):p.getTargetBlockExact((int)range).getLocation().add(.5,1,.5);
-                spawnParticle(Particle.ELECTRIC_SPARK,hit,80,1,1,1,.12);p.getWorld().strikeLightningEffect(hit);
-                for(Entity e:hit.getWorld().getNearbyEntities(hit,radius,radius,radius))if(e instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);
-                playSound(hit,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,.8f,1.2f);}
+                int strikes=Math.max(1,Math.min(3,d.stage));
+                for(int i=0;i<strikes;i++){final int delay=i*4;Bukkit.getScheduler().runTaskLater(this,()->{if(!p.isOnline())return;spawnParticle(Particle.ELECTRIC_SPARK,hit,80,1,1,1,.12);p.getWorld().strikeLightningEffect(hit);
+                    for(Entity e:hit.getWorld().getNearbyEntities(hit,radius,radius,radius))if(e instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);
+                    playSound(hit,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,.8f,1.2f);},delay);}}
             case "flash-dash", "thunder-dash" -> {String path="settings.abilities.voltage."+a; int cd=getConfig().getInt(path+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
                 double distance=getConfig().getDouble(path+".distance",a.equals("flash-dash")?7:11);
                 double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?2:4);
