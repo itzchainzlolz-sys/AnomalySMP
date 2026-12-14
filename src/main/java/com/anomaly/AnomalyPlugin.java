@@ -1341,6 +1341,47 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         playSound(start, Sound.ENTITY_PHANTOM_FLAP, .9f, 1.7f);
     }
 
+    private void drawCustomLightning(Location origin, Location target) {
+        if (origin.getWorld() == null || !origin.getWorld().equals(target.getWorld())
+                || !getConfig().getBoolean("settings.effects.particles-enabled", true)) return;
+        World world = origin.getWorld();
+        Vector start = origin.toVector();
+        Vector end = target.toVector();
+        Vector direction = end.clone().subtract(start);
+        double length = direction.length();
+        if (length < 0.1) return;
+        Vector forward = direction.clone().normalize();
+        Vector reference = Math.abs(forward.getY()) < 0.9 ? new Vector(0, 1, 0) : new Vector(1, 0, 0);
+        Vector side = forward.clone().crossProduct(reference).normalize();
+        Vector other = forward.clone().crossProduct(side).normalize();
+        Particle.DustOptions electricBlue = new Particle.DustOptions(Color.fromRGB(75, 175, 255), 1.15f);
+        Particle.DustOptions electricWhite = new Particle.DustOptions(Color.fromRGB(225, 245, 255), 0.85f);
+        Random random = new Random();
+        int segments = Math.max(8, (int) Math.ceil(length * 2.4));
+        Vector previous = start.clone();
+        for (int i = 1; i <= segments; i++) {
+            double progress = (double) i / segments;
+            Vector point = start.clone().add(direction.clone().multiply(progress));
+            if (i < segments) {
+                double taper = Math.sin(Math.PI * progress);
+                point.add(side.clone().multiply((random.nextDouble() - 0.5) * 1.15 * taper));
+                point.add(other.clone().multiply((random.nextDouble() - 0.5) * 1.15 * taper));
+            }
+            Vector span = point.clone().subtract(previous);
+            int sparks = Math.max(2, (int) Math.ceil(span.length() * 7));
+            for (int j = 0; j <= sparks; j++) {
+                Location particleAt = previous.clone().add(span.clone().multiply((double) j / sparks)).toLocation(world);
+                world.spawnParticle(Particle.DUST, particleAt, 1, 0, 0, 0, 0, electricBlue);
+                if (j % 2 == 0) world.spawnParticle(Particle.ELECTRIC_SPARK, particleAt, 1, .025, .025, .025, .01);
+                if (j % 3 == 0) world.spawnParticle(Particle.DUST, particleAt, 1, 0, 0, 0, 0, electricWhite);
+            }
+            previous = point;
+        }
+        world.spawnParticle(Particle.FLASH, target, 1);
+        world.spawnParticle(Particle.ELECTRIC_SPARK, target, 45, .35, .55, .35, .12);
+        playSound(target, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.15f);
+    }
+
     private void castVoltage(Player p,String a,PlayerData d) {
         switch(a) {
             case "lightning-strike", "lightning-strike-plus" -> {
@@ -1364,14 +1405,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     tell(p, "&cAim at an enemy player within " + (int) range + " blocks to use Lightning Strike.");
                     return;
                 }
-                Location hit = target.getLocation().clone();
-                hit.setX(Math.floor(hit.getX()) + 0.5);
-                hit.setZ(Math.floor(hit.getZ()) + 0.5);
-                hit.setY(Math.floor(hit.getY()));
-                spawnParticle(Particle.ELECTRIC_SPARK, hit.clone().add(0, 1, 0), 100, .45, .8, .45, .12);
-                spawnParticle(Particle.FLASH, hit.clone().add(0, 1, 0), 1);
-                // Spawn the dedicated visible lightning effect; apply ability damage separately below.
-                p.getWorld().strikeLightningEffect(hit);
+                Location hit = target.getLocation().clone().add(0, 1.0, 0);
+                Location origin = p.getEyeLocation().clone();
+                drawCustomLightning(origin, hit);
+                // Damage is applied directly to the exact player hit by the aim ray.
                 target.setFireTicks(0);
                 damage(p, target, damageAmount);
                 playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.0f);
