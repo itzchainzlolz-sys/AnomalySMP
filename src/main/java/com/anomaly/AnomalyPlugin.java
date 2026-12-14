@@ -457,18 +457,52 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @EventHandler public void onAnomalyDrop(PlayerDropItemEvent e) {
         if (isAnomalyItem(e.getItemDrop().getItemStack())) { e.setCancelled(true); tell(e.getPlayer(), "&cYour Anomaly cannot be dropped."); }
     }
-    @EventHandler public void onAnomalyInventoryClick(InventoryClickEvent e) {
-        if (!(e.getWhoClicked() instanceof Player) || e.getView().getTopInventory() == e.getView().getBottomInventory()) return;
-        if (!isAnomalyItem(e.getCurrentItem()) && !isAnomalyItem(e.getCursor())) return;
-        boolean blocked = e.getClickedInventory() == e.getView().getTopInventory()
-                || e.getAction() == org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY
-                || e.getAction() == org.bukkit.event.inventory.InventoryAction.HOTBAR_SWAP
-                || e.getAction() == org.bukkit.event.inventory.InventoryAction.HOTBAR_MOVE_AND_READD
-                || e.getAction() == org.bukkit.event.inventory.InventoryAction.SWAP_WITH_CURSOR;
-        if (blocked) e.setCancelled(true);
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onAnomalyInventoryClick(InventoryClickEvent e) {
+        if(!(e.getWhoClicked() instanceof Player player)) return;
+        boolean current=isAnomalyItem(e.getCurrentItem()), cursor=isAnomalyItem(e.getCursor());
+        boolean hotbar=e.getHotbarButton()>=0 && isAnomalyItem(player.getInventory().getItem(e.getHotbarButton()));
+        if(!current&&!cursor&&!hotbar) return;
+        boolean offhandClick=e.getClickedInventory()==player.getInventory()&&e.getSlot()==40;
+        boolean allowedMoveToOffhand=offhandClick&&cursor&&!current&&!hotbar
+                && e.getAction()!=org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY
+                && e.getAction()!=org.bukkit.event.inventory.InventoryAction.HOTBAR_SWAP;
+        if(allowedMoveToOffhand) return;
+        e.setCancelled(true);
     }
-    @EventHandler public void onAnomalyInventoryDrag(InventoryDragEvent e) {
-        if (isAnomalyItem(e.getOldCursor()) && e.getRawSlots().stream().anyMatch(slot -> slot < e.getView().getTopInventory().getSize())) e.setCancelled(true);
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onAnomalyInventoryDrag(InventoryDragEvent e) {
+        boolean carriesAnomaly=isAnomalyItem(e.getOldCursor());
+        boolean touchesAnomaly=e.getRawSlots().stream().anyMatch(raw->isAnomalyItem(e.getView().getItem(raw)));
+        if(!carriesAnomaly&&!touchesAnomaly) return;
+        int offhandRaw=e.getView().getTopInventory().getSize()+40;
+        if(carriesAnomaly&&e.getRawSlots().size()==1&&e.getRawSlots().contains(offhandRaw)) return;
+        e.setCancelled(true);
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onAnomalyHandSwap(PlayerSwapHandItemsEvent event) {
+        if(isAnomalyItem(event.getOffHandItem())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onAnomalyItemFrame(PlayerItemFrameChangeEvent event) {
+        if(isAnomalyItem(event.getItemStack())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onAnomalyHopperMove(InventoryMoveItemEvent event) {
+        if(isAnomalyItem(event.getItem())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onAnomalyHopperPickup(InventoryPickupItemEvent event) {
+        if(isAnomalyItem(event.getItem().getItemStack())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onAnomalyDispense(BlockDispenseEvent event) {
+        if(isAnomalyItem(event.getItem())) event.setCancelled(true);
     }
     @EventHandler public void onAnomalyDeathDrop(PlayerDeathEvent e) {
         Player player=e.getEntity(); int slot=-1;
@@ -732,25 +766,38 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         };
     }
 
-    @EventHandler public void onAbilityInteract(PlayerInteractEvent e) {
-        if (e.getHand() != EquipmentSlot.HAND) return;
-        Player p = e.getPlayer();
-        boolean left = e.getAction() == org.bukkit.event.block.Action.LEFT_CLICK_AIR
-                || e.getAction() == org.bukkit.event.block.Action.LEFT_CLICK_BLOCK;
-        boolean right = e.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_AIR
-                || e.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK;
-        if (!left && !right) return;
-
-        // A matching Anomaly in the offhand reserves right-click for the third ability.
-        if (right && isHoldingMatchingAnomaly(p, EquipmentSlot.OFF_HAND)) {
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onAbilityInteract(PlayerInteractEvent e) {
+        Player p=e.getPlayer();
+        boolean left=e.getAction()==org.bukkit.event.block.Action.LEFT_CLICK_AIR||e.getAction()==org.bukkit.event.block.Action.LEFT_CLICK_BLOCK;
+        boolean right=e.getAction()==org.bukkit.event.block.Action.RIGHT_CLICK_AIR||e.getAction()==org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK;
+        if(!left&&!right) return;
+        if(e.getHand()==EquipmentSlot.HAND) {
+            if(!isHoldingMatchingAnomaly(p,EquipmentSlot.HAND)) return;
             e.setCancelled(true);
-            activateInput(p, "offhand");
+            if(left) activateInput(p,"left");
+            else if(right) activateInput(p,"right");
             return;
         }
-        if (!isHoldingMatchingAnomaly(p, EquipmentSlot.HAND)) return;
-        if (right && itemHasRightClickUse(e.getItem())) return;
-        e.setCancelled(true);
-        activateInput(p, left ? "left" : "right");
+        if(e.getHand()==EquipmentSlot.OFF_HAND && right && isHoldingMatchingAnomaly(p,EquipmentSlot.OFF_HAND)
+                && profile(p.getUniqueId()).stage>=3) {
+            e.setCancelled(true);
+            activateInput(p,"offhand");
+        }
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onAbilityArmSwing(PlayerArmSwingEvent event) {
+        if(event.getHand()!=EquipmentSlot.HAND) return;
+        Player player=event.getPlayer();
+        if(!isHoldingMatchingAnomaly(player,EquipmentSlot.HAND)) return;
+        event.setCancelled(true);
+        activateInput(player,"left");
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onAbilityEntityAttack(io.papermc.paper.event.player.PrePlayerAttackEntityEvent event) {
+        if(isHoldingMatchingAnomaly(event.getPlayer(),EquipmentSlot.HAND)) event.setCancelled(true);
     }
 
     @EventHandler public void onInteract(PlayerInteractEvent e) {
@@ -850,6 +897,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         inventory.setMatrix(matrix);
     }
     @EventHandler public void onCustomCraft(CraftItemEvent e) {
+        if (Arrays.stream(e.getInventory().getMatrix()).anyMatch(this::isAnomalyItem)) { e.setCancelled(true); return; }
         if (!(e.getRecipe() instanceof ShapedRecipe recipe)) return;
         if (!getConfig().getBoolean("settings.recipes.enabled", true)) { e.setCancelled(true); if (e.getWhoClicked() instanceof Player p) tell(p, "&cAnomaly crafting is disabled."); return; }
         boolean stage2 = recipe.getKey().equals(stage2RecipeKey), stage3 = recipe.getKey().equals(stage3RecipeKey);
