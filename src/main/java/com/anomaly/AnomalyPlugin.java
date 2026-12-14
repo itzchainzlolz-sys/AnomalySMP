@@ -1203,8 +1203,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void castVoltage(Player p,String a,PlayerData d) {
         switch(a) {
             case "lightning-strike", "lightning-strike-plus" -> {
-                String path = "settings.abilities.voltage.lightning-strike";
-                int cooldown = getConfig().getInt(path + ".cooldown", 10);
+                String path = "settings.abilities.voltage." + (d.stage >= 2 ? "lightning-strike-plus" : "lightning-strike");
+                int cooldown = getConfig().getInt("settings.abilities.voltage.lightning-strike.cooldown", 10);
                 long now = System.currentTimeMillis();
                 long until = d.abilityCooldowns.getOrDefault("lightning-strike", 0L);
                 if (until > now) {
