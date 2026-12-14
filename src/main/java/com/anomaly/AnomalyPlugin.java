@@ -153,7 +153,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (location == null || location.getWorld() == null || !getConfig().getBoolean("settings.effects.particles-enabled", true)) return;
         double density=getConfig().getDouble("settings.effects.particle-density",1.0);
         if(!Double.isFinite(density)) density=1.0;
-        int scaled=count<=0?0:(density<=0?0:Math.min(40,Math.max(1,(int)Math.round(count*Math.max(0,Math.min(1.5,density))))));
+        int scaled=count<=0?0:(density<=0?0:Math.min(40,Math.max(1,(int)Math.round(count*Math.max(0,Math.min(1.0,density))))));
         if(scaled>0) location.getWorld().spawnParticle(particle, location, scaled, offsetX, offsetY, offsetZ, extra);
     }
     private void spawnParticle(Particle particle, Location location, int count) { spawnParticle(particle, location, count, 0, 0, 0, 0); }
@@ -1957,7 +1957,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Random random = new Random();
         double density = getConfig().getDouble("settings.effects.particle-density", 1.0);
         if (!Double.isFinite(density)) density = 1.0;
-        density = Math.max(0.0, Math.min(1.5, density));
+        density = Math.max(0.0, Math.min(1.0, density));
         if (density <= 0.0) return;
         int segments = Math.max(1, Math.min(15, (int) Math.round(
                 Math.max(8, Math.min(10, (int) Math.ceil(length * 0.5))) * density)));
