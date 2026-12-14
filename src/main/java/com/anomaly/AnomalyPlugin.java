@@ -214,6 +214,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private void tickPassives() {
+        prunePlayerAbilityTasks();
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerData d = profile(p.getUniqueId());
             if (d.anomaly.equals("FROST")) p.setFreezeTicks(0);
@@ -428,7 +429,30 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (d.anomaly.isBlank() && !d.pendingReroll) startRollAnimation(e.getPlayer());
     }
 
-    @EventHandler public void onQuit(PlayerQuitEvent e) { UUID id=e.getPlayer().getUniqueId(); airDoubleJumpCooldowns.remove(id); if (profile(id).pendingReroll) finishReroll(e.getPlayer()); org.bukkit.scheduler.BukkitTask task=rollTasks.remove(id); if(task!=null)task.cancel(); rollingPlayers.remove(id); saveAll(); }
+    @EventHandler public void onQuit(PlayerQuitEvent e) {
+        Player player=e.getPlayer(); UUID id=player.getUniqueId();
+        airDoubleJumpCooldowns.remove(id); abilityDebounceNanos.remove(id); anomalyDeathSlots.remove(id);
+        cancelPlayerAbilityTasks(id);
+        if(player.getGameMode()!=GameMode.CREATIVE&&player.getGameMode()!=GameMode.SPECTATOR){player.setFlying(false);player.setAllowFlight(false);}
+        if(profile(id).pendingReroll) finishReroll(player);
+        org.bukkit.scheduler.BukkitTask task=rollTasks.remove(id);if(task!=null)task.cancel();
+        rollingPlayers.remove(id); saveAll();
+    }
+
+    @EventHandler public void onWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        Player player=event.getPlayer(); UUID id=player.getUniqueId();
+        cancelPlayerAbilityTasks(id); airDoubleJumpCooldowns.remove(id);
+        if(player.getGameMode()!=GameMode.CREATIVE&&player.getGameMode()!=GameMode.SPECTATOR){player.setFlying(false);player.setAllowFlight(false);}
+        Bukkit.getScheduler().runTask(this,()->refreshAirFlight(player));
+    }
+
+    @EventHandler public void onGameModeChange(org.bukkit.event.player.PlayerGameModeChangeEvent event) {
+        Player player=event.getPlayer();
+        if(event.getNewGameMode()==GameMode.CREATIVE||event.getNewGameMode()==GameMode.SPECTATOR){
+            player.setFlying(false); player.setAllowFlight(false); airDoubleJumpCooldowns.remove(player.getUniqueId());
+        }
+        Bukkit.getScheduler().runTask(this,()->refreshAirFlight(player));
+    }
 
     @EventHandler public void onAnomalyDrop(PlayerDropItemEvent e) {
         if (isAnomalyItem(e.getItemDrop().getItemStack())) { e.setCancelled(true); tell(e.getPlayer(), "&cYour Anomaly cannot be dropped."); }
@@ -446,15 +470,43 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @EventHandler public void onAnomalyInventoryDrag(InventoryDragEvent e) {
         if (isAnomalyItem(e.getOldCursor()) && e.getRawSlots().stream().anyMatch(slot -> slot < e.getView().getTopInventory().getSize())) e.setCancelled(true);
     }
-    @EventHandler public void onAnomalyDeathDrop(PlayerDeathEvent e) { e.getDrops().removeIf(this::isAnomalyItem); }
+    @EventHandler public void onAnomalyDeathDrop(PlayerDeathEvent e) {
+        Player player=e.getEntity(); int slot=-1;
+        if(isAnomalyItem(player.getInventory().getItemInOffHand())) slot=40;
+        else for(int i=0;i<36;i++) if(isAnomalyItem(player.getInventory().getItem(i))){slot=i;break;}
+        if(slot>=0) anomalyDeathSlots.put(player.getUniqueId(),slot);
+        e.getDrops().removeIf(this::isAnomalyItem);
+    }
     @EventHandler public void onAnomalyRespawn(PlayerRespawnEvent e) {
         Player p=e.getPlayer();
-        Bukkit.getScheduler().runTask(this, () -> { String anomaly=profile(p.getUniqueId()).anomaly; if(!anomaly.isBlank()) giveAnomalyItem(p,anomaly); });
+        Bukkit.getScheduler().runTask(this, () -> {
+            String anomaly=profile(p.getUniqueId()).anomaly;
+            if(anomaly.isBlank()) return;
+            int slot=anomalyDeathSlots.getOrDefault(p.getUniqueId(),-1);
+            for(int i=0;i<36;i++) if(isAnomalyItem(p.getInventory().getItem(i))) p.getInventory().setItem(i,null);
+            if(isAnomalyItem(p.getInventory().getItemInOffHand())) p.getInventory().setItemInOffHand(null);
+            org.bukkit.inventory.ItemStack item=customItem(anomalyItemKind(anomaly));
+            if(slot==40) p.getInventory().setItemInOffHand(item);
+            else {
+                int target=slot>=0&&slot<36?slot:p.getInventory().getHeldItemSlot();
+                org.bukkit.inventory.ItemStack displaced=p.getInventory().getItem(target);
+                if(displaced!=null&&!displaced.getType().isAir()) {
+                    Map<Integer,org.bukkit.inventory.ItemStack> left=p.getInventory().addItem(displaced);
+                    left.values().forEach(extra->p.getWorld().dropItemNaturally(p.getLocation(),extra));
+                }
+                p.getInventory().setItem(target,item);
+            }
+            anomalyDeathSlots.remove(p.getUniqueId());
+            refreshAirFlight(p);
+        });
     }
 
     @EventHandler public void onDeath(PlayerDeathEvent e) {
         Player victim = e.getEntity();
-        PlayerData vd = profile(victim.getUniqueId());
+        UUID victimId=victim.getUniqueId();
+        cancelPlayerAbilityTasks(victimId); airDoubleJumpCooldowns.remove(victimId); abilityDebounceNanos.remove(victimId);
+        if(victim.getGameMode()!=GameMode.CREATIVE&&victim.getGameMode()!=GameMode.SPECTATOR){victim.setFlying(false);victim.setAllowFlight(false);}
+        PlayerData vd = profile(victimId);
         if (!vd.anomaly.isBlank()) {
             vd.deaths++;
             int threshold = Math.max(1, getConfig().getInt("settings.deaths-to-regress", 5));
