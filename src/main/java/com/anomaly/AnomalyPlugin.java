@@ -1261,7 +1261,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private Player rayTarget(Player player, double range) {
-        range = Math.max(1.0, Math.min(64.0, finiteOr(range, 32.0)));
+        range = Math.max(1.0, finiteOr(range, 32.0));
         Location eye = player.getEyeLocation();
         Vector direction = safeLookDirection(player);
         var entityHit = player.getWorld().rayTraceEntities(eye, direction, range, 0.65,
@@ -1380,7 +1380,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 String path = "settings.abilities.void.void-collapse";
                 if (!ready(p, d, a, getConfig().getInt(path + ".cooldown", 8))) return;
                 double damageAmount = finiteOr(getConfig().getDouble(path + ".damage", 16.0), 16.0);
-                double knockback = Math.max(0.0, Math.min(4.0, finiteOr(getConfig().getDouble(path + ".knockback", 0.9), 0.9)));
+                double knockback = Math.max(0.0, finiteOr(getConfig().getDouble(path + ".knockback", 0.9), 0.9));
                 Player target = rayTarget(p, 40.0);
                 if (target == null) {
                     tell(p, "&cLook directly at a player within 40 blocks to use Void Collapse.");
@@ -1786,9 +1786,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "flame-burst" -> {
                 String path = "settings.abilities.pyro.flame-burst";
                 if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 8))) return;
-                double range = Math.max(4.0, Math.min(64.0, finiteOr(getConfig().getDouble(path + ".range", 28.0), 28.0)));
+                double range = Math.max(4.0, finiteOr(getConfig().getDouble(path + ".range", 28.0), 28.0));
                 double amount = finiteOr(getConfig().getDouble(path + ".damage", 12.0), 12.0);
-                int fireTicks = Math.max(0, Math.min(1200, getConfig().getInt(path + ".fire-ticks", 60)));
+                int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 60));
                 Location start = player.getEyeLocation();
                 Player hitTarget = rayTarget(player, range);
                 Location end;
@@ -2065,7 +2065,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 String path = "settings.abilities.voltage." + a;
                 int cooldown = Math.max(1, getConfig().getInt(path + ".cooldown", a.equals("flash-dash") ? 14 : 22));
                 if (!ready(p, d, a, cooldown)) return;
-                double defaultDistance = a.equals("flash-dash") ? 7.0 : 11.0;
+                double defaultDistance = 10.0;
                 double distance = Math.max(1.0,
                         finiteOr(getConfig().getDouble(path + ".distance", defaultDistance), defaultDistance));
                 double hitDamage = finiteOr(getConfig().getDouble(path + ".damage", a.equals("flash-dash") ? 12.0 : 16.0),
@@ -2077,7 +2077,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location center = aimedBlock == null
                         ? p.getLocation().clone().add(safeLookDirection(p).multiply(8.0))
                         : aimedBlock.getLocation();
-                int count = Math.max(1, Math.min(10, getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes", 5)));
+                int count = Math.max(1, getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes", 5));
                 double r = Math.max(1.0, finiteOr(getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius", 6.0), 6.0));
                 double dmg = finiteOr(getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage", 14.0), 14.0);
                 fx.thunderstormCloud(center,r);
