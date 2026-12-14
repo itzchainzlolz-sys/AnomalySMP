@@ -22,7 +22,7 @@ settings:
       flash-dash: { cooldown: 14, distance: 7.0, damage: 2.0 }
       thunderstorm: { cooldown: 25, strikes: 5, radius: 6.0, damage: 3.0 }
       thunder-dash: { cooldown: 22, distance: 11.0, damage: 4.0 }
-      godstrike: { cooldown: 90, radius: 24.0, damage: 6.0, warning-ticks: 40 }
+      godstrike: { cooldown: 90, radius: 10.0, damage: 6.0 }
   voltage:
     static-charge-seconds: 12
     static-charge-bonus-damage: 2.0
