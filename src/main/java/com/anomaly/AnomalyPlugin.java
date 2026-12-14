@@ -1809,12 +1809,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "magma-eruption" -> {
                 String path = "settings.abilities.pyro.magma-eruption";
                 if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 18))) return;
-                double range = Math.max(4.0, getConfig().getDouble(path + ".range", 24.0));
+                double range = Math.max(4.0, Math.min(64.0, finiteOr(getConfig().getDouble(path + ".range", 24.0), 24.0)));
                 org.bukkit.block.Block block = player.getTargetBlockExact((int) range);
                 Location center = block == null ? player.getLocation().clone().add(safeLookDirection(player).multiply(range)) : block.getLocation().add(0.5, 0.0, 0.5);
-                double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 5.0));
-                double amount = getConfig().getDouble(path + ".damage", 18.0);
-                int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 80));
+                double radius = Math.max(1.0, Math.min(32.0, finiteOr(getConfig().getDouble(path + ".radius", 5.0), 5.0)));
+                double amount = finiteOr(getConfig().getDouble(path + ".damage", 18.0), 18.0);
+                int fireTicks = Math.max(0, Math.min(1200, getConfig().getInt(path + ".fire-ticks", 80)));
                 if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20), 1.20));
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, amount); target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
@@ -1827,13 +1827,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "meteor-crash" -> {
                 String path = "settings.abilities.pyro.meteor-crash";
                 if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 40))) return;
-                double range = Math.max(4.0, getConfig().getDouble(path + ".range", 32.0));
+                double range = Math.max(4.0, Math.min(64.0, finiteOr(getConfig().getDouble(path + ".range", 32.0), 32.0)));
                 org.bukkit.block.Block block = player.getTargetBlockExact((int) range);
                 Location center = block == null ? player.getLocation().clone().add(safeLookDirection(player).multiply(range)) : block.getLocation().add(0.5, 0.0, 0.5);
-                double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 6.0));
-                double amount = getConfig().getDouble(path + ".damage", 28.0);
-                double knockback = Math.max(0.0, finiteOr(getConfig().getDouble(path + ".knockback", 1.0), 1.0));
-                int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 100));
+                double radius = Math.max(1.0, Math.min(32.0, finiteOr(getConfig().getDouble(path + ".radius", 6.0), 6.0)));
+                double amount = finiteOr(getConfig().getDouble(path + ".damage", 28.0), 28.0);
+                double knockback = Math.max(0.0, Math.min(4.0, finiteOr(getConfig().getDouble(path + ".knockback", 1.0), 1.0)));
+                int fireTicks = Math.max(0, Math.min(1200, getConfig().getInt(path + ".fire-ticks", 100)));
                 if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20), 1.20));
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, amount); target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
