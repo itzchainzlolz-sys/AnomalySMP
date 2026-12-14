@@ -267,8 +267,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (!rollingPlayers.add(id)) { tell(player, "&cAn Anomaly roll is already running."); return; }
         List<String> choices = getConfig().getStringList("settings.available-anomalies");
         if (choices.isEmpty()) choices = List.of("VOID", "VOLTAGE", "AIR");
-        List<String> display = choices.stream().filter(v -> Set.of("VOID", "VOLTAGE").contains(v.toUpperCase(Locale.ROOT))).distinct().toList();
-        if (display.isEmpty()) display = List.of("VOID", "VOLTAGE");
+        List<String> display = choices.stream()
+                .map(v -> v.toUpperCase(Locale.ROOT))
+                .filter(v -> Set.of("VOID", "VOLTAGE", "AIR").contains(v))
+                .distinct()
+                .toList();
+        if (display.isEmpty()) display = List.of("VOID", "VOLTAGE", "AIR");
         final List<String> rollOptions = display;
         org.bukkit.scheduler.BukkitTask task = new org.bukkit.scheduler.BukkitRunnable() {
             int frame = 0;
@@ -463,6 +467,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @EventHandler public void onEnvironmentalDamage(org.bukkit.event.entity.EntityDamageEvent e) {
         if (e instanceof EntityDamageByEntityEvent || !(e.getEntity() instanceof Player victim)) return;
         PlayerData d = profile(victim.getUniqueId());
+        if (d.anomaly.equals("AIR") && e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.FALL) {
+            e.setCancelled(true);
+            return;
+        }
         if (d.voltageHitStacks > 0) {
             d.voltageHitStacks = 0;
             updateVoidAttributes(victim);
