@@ -185,7 +185,7 @@ final class Fx {
                 t++;
                 double r = maxRadius * t / total;
                 boolean addOutward = outward != null && t % 2 == 0;
-                int points = particleCount(Math.max(6, (int) (r * 7.0)), addOutward ? 3 : 6);
+                int points = Math.min(addOutward ? 3 : 6, Math.max(1, (int) (r * 7.0)));
                 ring(c, r, points, 0.12, t * 0.25, from, to, 1.35f);
                 if (addOutward) outwardRing(outward, c.clone().add(0, 0.15, 0), 3, 0.12);
                 if (t >= total) cancel();
@@ -210,11 +210,11 @@ final class Fx {
                 t++;
                 double progress = (double) t / total;
                 Location base = player.getLocation();
+                // Two fine strands keep this continuous effect within its particle budget.
                 for (int strand = 0; strand < 2; strand++) {
                     double a = t * 0.55 + strand * Math.PI;
                     Location at = base.clone().add(Math.cos(a) * radius, progress * height, Math.sin(a) * radius);
-                    blend(at, 2, 0.03, 0.03, 0.03, from, to, 1.25f);
-                    if (accent != null) puff(accent, at, 1, 0.02, 0.02, 0.02, 0.0);
+                    blend(at, 1, 0.03, 0.03, 0.03, from, to, 1.25f);
                 }
                 if (t >= total) cancel();
             }
@@ -598,7 +598,7 @@ final class Fx {
         puff(Particle.GUST,center,4,radius/2.5,.25,radius/2.5,.04);
         puff(Particle.SWEEP_ATTACK, center, 8, radius / 2.5, 0.45, radius / 2.5, 0);
         shockwave(ground, radius, 7, AIR_WHITE, AIR_SKY, Particle.CLOUD);
-        shockwave(center, radius * 0.7, 5, AIR_TEAL, AIR_WHITE, null);
+        ring(center, radius * 0.7, 4, 0.15, 0.0, AIR_TEAL, AIR_WHITE, 1.2f);
         sphere(center, radius * 0.45, 40, AIR_WHITE, AIR_SKY, 1.3f);
         sound(center, Sound.ENTITY_ENDER_DRAGON_FLAP, 0.7f, 1.3f);
     }
@@ -876,14 +876,12 @@ final class Fx {
             @Override public void run() {
                 tick++;
                 double currentRadius = radius * (1.0 + tick * 0.08);
-                for (int i = 0; i < 3; i++) {
-                    double angle = tick * 0.55 + i * (Math.PI * 2.0 / 3.0);
-                    Location ember = origin.clone().add(Math.cos(angle) * currentRadius, 0.5 + tick * 0.28,
-                            Math.sin(angle) * currentRadius);
-                    blend(ember, 1, 0.12, 0.18, 0.12, PYRO_GOLD, PYRO_RED, 1.35f);
-                    puff(Particle.FLAME, ember, 1, 0.12, 0.16, 0.12, 0.025);
-                }
-                if (tick % 3 == 0) puff(Particle.SMOKE, origin.clone().add(0, tick * 0.18, 0),
+                double angle = tick * 0.55;
+                Location ember = origin.clone().add(Math.cos(angle) * currentRadius, 0.5 + tick * 0.28,
+                        Math.sin(angle) * currentRadius);
+                blend(ember, 1, 0.12, 0.18, 0.12, PYRO_GOLD, PYRO_RED, 1.35f);
+                puff(Particle.FLAME, ember, 1, 0.12, 0.16, 0.12, 0.025);
+                if (tick % 3 == 0 && tick > 8) puff(Particle.SMOKE, origin.clone().add(0, tick * 0.18, 0),
                         1, radius * 0.3, 0.15, radius * 0.3, 0.01);
                 if (tick >= 10) cancel();
             }
