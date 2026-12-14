@@ -8,7 +8,6 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
@@ -44,9 +43,9 @@ final class Fx {
     static final Color STORM_GREY = Color.fromRGB(70, 72, 92);
     static final Color ASH_GREY = Color.fromRGB(90, 90, 100);
 
-    private final JavaPlugin plugin;
+    private final AnomalyPlugin plugin;
 
-    Fx(JavaPlugin plugin) {
+    Fx(AnomalyPlugin plugin) {
         this.plugin = plugin;
     }
 
