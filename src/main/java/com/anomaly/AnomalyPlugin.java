@@ -488,10 +488,15 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         PlayerData d = profile(e.getPlayer().getUniqueId());
         updateVoidAttributes(e.getPlayer());
         refreshAirFlight(e.getPlayer());
-        if (!d.anomaly.isBlank() && e.getPlayer().getInventory().getContents().length > 0
-                && Arrays.stream(e.getPlayer().getInventory().getContents()).noneMatch(item ->
-                    isAnomalyItem(item) && anomalyItemKind(d.anomaly).equals(item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING)))) {
-            giveAnomalyItem(e.getPlayer(), d.anomaly);
+        if (!d.anomaly.isBlank()) {
+            String expectedKind = anomalyItemKind(d.anomaly);
+            org.bukkit.inventory.ItemStack offhand = e.getPlayer().getInventory().getItemInOffHand();
+            boolean hasCorrectOffhand = isAnomalyItem(offhand)
+                    && expectedKind.equals(offhand.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING));
+            boolean hasCorrectStorageItem = Arrays.stream(e.getPlayer().getInventory().getStorageContents()).anyMatch(item ->
+                    isAnomalyItem(item)
+                            && expectedKind.equals(item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING)));
+            if (!hasCorrectOffhand && !hasCorrectStorageItem) giveAnomalyItem(e.getPlayer(), d.anomaly);
         }
         if (d.pendingReroll) finishReroll(e.getPlayer());
         if (d.anomaly.isBlank() && !d.pendingReroll) startRollAnimation(e.getPlayer());
