@@ -701,14 +701,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void loadData() {
         if(!dataFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(dataFile);
         for(String key:y.getKeys(false))try{UUID id=UUID.fromString(key);PlayerData d=new PlayerData();String path=key+".";
-            d.anomaly=y.getString(path+"anomaly","");d.stage=y.getInt(path+"stage",1);d.kills=y.getInt(path+"kills",0);d.deaths=y.getInt(path+"deaths",0);d.pendingReroll=y.getBoolean(path+"pending-reroll",false);
+            d.anomaly=y.getString(path+"anomaly","");d.stage=y.getInt(path+"stage",1);d.kills=y.getInt(path+"kills",0);d.deaths=y.getInt(path+"deaths",0);d.pendingReroll=y.getBoolean(path+"pending-reroll",false);d.lastRequest=y.getLong(path+"last-request",0L);
             ConfigurationSection slots=y.getConfigurationSection(path+"slots");if(slots!=null)for(String s:slots.getKeys(false))d.slots.put(Integer.parseInt(s),slots.getString(s));
             ConfigurationSection cds=y.getConfigurationSection(path+"cooldowns");if(cds!=null)for(String s:cds.getKeys(false))d.abilityCooldowns.put(s,cds.getLong(s));
             data.put(id,d);}catch(IllegalArgumentException ignored){}
     }
     private void saveAll() {
         if(dataFile==null)return;YamlConfiguration y=new YamlConfiguration();
-        for(var entry:data.entrySet()){String p=entry.getKey().toString();PlayerData d=entry.getValue();y.set(p+".anomaly",d.anomaly);y.set(p+".stage",d.stage);y.set(p+".kills",d.kills);y.set(p+".deaths",d.deaths);y.set(p+".pending-reroll",d.pendingReroll);
+        for(var entry:data.entrySet()){String p=entry.getKey().toString();PlayerData d=entry.getValue();y.set(p+".anomaly",d.anomaly);y.set(p+".stage",d.stage);y.set(p+".kills",d.kills);y.set(p+".deaths",d.deaths);y.set(p+".pending-reroll",d.pendingReroll);y.set(p+".last-request",d.lastRequest);
             for(var s:d.slots.entrySet())y.set(p+".slots."+s.getKey(),s.getValue());for(var c:d.abilityCooldowns.entrySet())y.set(p+".cooldowns."+c.getKey(),c.getValue());}
         try{getDataFolder().mkdirs();y.save(dataFile);}catch(IOException ex){getLogger().severe("Could not save player data: "+ex.getMessage());}
     }
