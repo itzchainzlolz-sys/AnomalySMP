@@ -368,6 +368,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @EventHandler public void onEnvironmentalDamage(org.bukkit.event.entity.EntityDamageEvent e) {
         if (e instanceof EntityDamageByEntityEvent || !(e.getEntity() instanceof Player victim)) return;
         PlayerData d = profile(victim.getUniqueId());
+        if (d.voltageHitStacks > 0) {
+            d.voltageHitStacks = 0;
+            updateVoidAttributes(victim);
+            spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 16, .35, .45, .35, .05);
+        }
         if (!d.anomaly.equals("VOLTAGE") || d.stage < 2 || System.currentTimeMillis() < d.shieldReadyAt
                 || shieldProcessing.contains(victim.getUniqueId())) return;
         d.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
@@ -966,7 +971,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 int requiredShots = Math.max(1, Math.min(3, d.stage));
                 double range = getConfig().getDouble(path + ".range", 24);
                 double radius = getConfig().getDouble(path + ".radius", 3.5);
-                double damageAmount = getConfig().getDouble(path + ".damage", 4.0);
+                double damageAmount = getConfig().getDouble(path + ".damage", 5.0);
                 Block targetBlock = p.getTargetBlockExact((int) range);
                 Location hit = targetBlock == null
                         ? p.getEyeLocation().add(p.getEyeLocation().getDirection().multiply(range))
