@@ -1,5 +1,5 @@
 settings:
-  available-anomalies: [VOID, VOLTAGE]
+  available-anomalies: [VOID, VOLTAGE, AIR]
   kills-stage-2: 5
   kills-stage-3: 10
   deaths-to-regress: 5
@@ -16,6 +16,8 @@ settings:
       void-collapse: { cooldown: 8, radius: 5.0, damage: 5.0, knockback: 0.9 }
       void-step: { cooldown: 12, distance: 10.0 }
       void-domain: { cooldown: 90 }
+    air:
+      air-dash: { cooldown: 8, speed: 1.55, ticks: 6 }
     voltage:
       lightning-strike: { cooldown: 10, range: 24.0, radius: 3.5, damage: 5.0 }
       lightning-strike-plus: { cooldown: 10, range: 28.0, radius: 5.0, damage: 7.0 }
@@ -23,6 +25,8 @@ settings:
       thunderstorm: { cooldown: 25, strikes: 5, radius: 6.0, damage: 4.0 }
       thunder-dash: { cooldown: 22, distance: 11.0, damage: 5.0 }
       godstrike: { cooldown: 90, radius: 10.0, damage: 7.0 }
+  air:
+    double-jump-vertical-boost: 0.78
   voltage:
     combo-speed-per-hit: 0.02
     combo-speed-max-stacks: 5
