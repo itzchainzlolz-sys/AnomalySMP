@@ -1384,47 +1384,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void castVoltage(Player p,String a,PlayerData d) {
         switch(a) {
-            case "lightning-strike", "lightning-strike-plus" -> {
-                String path = "settings.abilities.voltage." + (d.stage >= 2 ? "lightning-strike-plus" : "lightning-strike");
-                int cooldown = getConfig().getInt("settings.abilities.voltage.lightning-strike.cooldown", 10);
-                long now = System.currentTimeMillis();
-                long until = d.abilityCooldowns.getOrDefault("lightning-strike", 0L);
-                if (until > now) {
-                    tell(p, "&c" + ((until - now + 999) / 1000) + "s cooldown remaining.");
-                    return;
-                }
-                int requiredShots = Math.max(1, Math.min(3, d.stage));
-                double range = getConfig().getDouble(path + ".range", 24);
-                double damageAmount = getConfig().getDouble(path + ".damage", d.stage >= 2 ? 30.0 : 24.0);
-                org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
-                        p.getEyeLocation(), p.getEyeLocation().getDirection().normalize(), range, 1.35,
-                        entity -> entity instanceof Player target && !target.equals(p)
-                                && !trusted(p.getUniqueId(), target.getUniqueId()));
-                if (ray == null || !(ray.getHitEntity() instanceof Player target)) {
-                    d.lightningShotsUsed = 0;
-                    tell(p, "&cAim at an enemy player within " + (int) range + " blocks to use Lightning Strike.");
-                    return;
-                }
-                Location hit = target.getLocation().clone();
-                hit.setX(Math.floor(hit.getX()) + 0.5);
-                hit.setZ(Math.floor(hit.getZ()) + 0.5);
-                hit.setY(Math.floor(hit.getY()));
-                spawnParticle(Particle.ELECTRIC_SPARK, hit.clone().add(0, 1, 0), 100, .45, .8, .45, .12);
-                spawnParticle(Particle.FLASH, hit.clone().add(0, 1, 0), 1);
-                // Spawn a real lightning bolt at the target rather than only the cosmetic effect.
-                p.getWorld().strikeLightning(hit);
-                target.setFireTicks(0);
-                damage(p, target, damageAmount);
-                playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.0f);
-                d.lightningShotsUsed++;
-                if (d.lightningShotsUsed >= requiredShots) {
-                    d.lightningShotsUsed = 0;
-                    d.abilityCooldowns.put("lightning-strike", now + cooldown * 1000L);
-                    tell(p, "&eLightning Strike complete. Cooldown: " + cooldown + "s.");
-                } else {
-                    tell(p, "&eLightning shot " + d.lightningShotsUsed + "/" + requiredShots + ". Shift-left-click again!");
-                }
-            }
+            case "lightning-strike", "lightning-strike-plus" -> {String path="settings.abilities.voltage.lightning-strike";int cd=getConfig().getInt(path+".cooldown",10);if(!ready(p,d,"lightning-strike",cd))return;
+                double range=getConfig().getDouble(path+".range",24),radius=getConfig().getDouble(path+".radius",3.5),dmg=getConfig().getDouble(path+".damage",4.0);
+                Location hit=p.getTargetBlockExact((int)range)==null?p.getLocation().add(p.getLocation().getDirection().multiply(range)):p.getTargetBlockExact((int)range).getLocation().add(.5,1,.5);
+                int strikes=Math.max(1,Math.min(3,d.stage));
+                for(int i=0;i<strikes;i++){final int delay=i*4;Bukkit.getScheduler().runTaskLater(this,()->{if(!p.isOnline())return;spawnParticle(Particle.ELECTRIC_SPARK,hit,80,1,1,1,.12);p.getWorld().strikeLightningEffect(hit);
+                    for(Entity e:hit.getWorld().getNearbyEntities(hit,radius,radius,radius))if(e instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);
+                    playSound(hit,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,.8f,1.2f);},delay);}}
             case "flash-dash", "thunder-dash" -> {String path="settings.abilities.voltage."+a; int cd=getConfig().getInt(path+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
                 double distance = 10.0;
                 double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?12:16);
