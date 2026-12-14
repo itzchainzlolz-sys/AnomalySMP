@@ -38,6 +38,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Map<String, Long> cooldowns = new HashMap<>();
     private final Set<UUID> abilityDamageCasters = new HashSet<>();
     private final Set<UUID> shieldProcessing = new HashSet<>();
+    private final Set<UUID> rollingPlayers = new HashSet<>();
     private File dataFile;
     private File trustFile;
     private File traderFile;
@@ -64,6 +65,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         long chargeStartedAt = System.currentTimeMillis();
         long shieldReadyAt = 0L;
         boolean staticCharged = false;
+        boolean pendingReroll = false;
     }
 
     @Override public void onEnable() {
@@ -138,7 +140,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void assign(Player p, String type) {
         PlayerData d = profile(p.getUniqueId());
         d.anomaly = type.toUpperCase(Locale.ROOT); d.stage = 1; d.kills = 0; d.deaths = 0;
-        d.slots.clear(); d.abilityCooldowns.clear(); d.staticCharged = false; d.chargeStartedAt = System.currentTimeMillis();
+        d.slots.clear(); d.abilityCooldowns.clear(); d.staticCharged = false; d.pendingReroll = false; d.chargeStartedAt = System.currentTimeMillis();
         updateVoidAttributes(p);
         p.sendMessage(msg("&dYour Anomaly is &f" + d.anomaly + "&d."));
         p.getWorld().spawnParticle(Particle.PORTAL, p.getLocation().add(0, 1, 0), 45, .6, 1, .6, .08);
@@ -149,18 +151,65 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private String randomAnomaly(String avoid) {
         List<String> available = getConfig().getStringList("settings.available-anomalies");
         if (available.isEmpty()) available = List.of("VOID", "VOLTAGE");
-        List<String> choices = new ArrayList<>(available);
+        List<String> choices = available.stream().map(v -> v.toUpperCase(Locale.ROOT)).filter(v -> Set.of("VOID", "VOLTAGE").contains(v)).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        if (choices.isEmpty()) choices = new ArrayList<>(List.of("VOID", "VOLTAGE"));
         if (choices.size() > 1) choices.removeIf(a -> a.equalsIgnoreCase(avoid));
-        return choices.get(new Random().nextInt(choices.size())).toUpperCase(Locale.ROOT);
+        return choices.get(new Random().nextInt(choices.size()));
+    }
+    private void startRollAnimation(Player player) {
+        UUID id = player.getUniqueId();
+        if (!rollingPlayers.add(id)) { tell(player, "&cAn Anomaly roll is already running."); return; }
+        List<String> choices = getConfig().getStringList("settings.available-anomalies");
+        if (choices.isEmpty()) choices = List.of("VOID", "VOLTAGE");
+        List<String> display = choices.stream().filter(v -> Set.of("VOID", "VOLTAGE").contains(v.toUpperCase(Locale.ROOT))).distinct().toList();
+        if (display.isEmpty()) display = List.of("VOID", "VOLTAGE");
+        final List<String> rollOptions = display;
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int frame = 0;
+            @Override public void run() {
+                if (!player.isOnline()) { rollingPlayers.remove(id); cancel(); return; }
+                if (frame >= 8) {
+                    rollingPlayers.remove(id);
+                    assign(player, randomAnomaly(profile(id).anomaly));
+                    player.sendTitle(ChatColor.DARK_PURPLE + "ANOMALY", ChatColor.LIGHT_PURPLE + "Your fate is sealed", 2, 35, 10);
+                    cancel(); return;
+                }
+                String shown = rollOptions.get(frame % rollOptions.size()).toUpperCase(Locale.ROOT);
+                player.sendTitle(ChatColor.DARK_PURPLE + "ANOMALY", ChatColor.LIGHT_PURPLE + shown, 0, 6, 0);
+                player.getWorld().spawnParticle(shown.equals("VOID") ? Particle.PORTAL : Particle.ELECTRIC_SPARK, player.getLocation().add(0, 1, 0), 24, .45, .65, .45, .06);
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, .45f, 1.0f + frame * .12f);
+                frame++;
+            }
+        }.runTaskTimer(this, 0L, 5L);
+    }
+    private void beginReroll(Player player) {
+        PlayerData d = profile(player.getUniqueId());
+        if (d.pendingReroll || rollingPlayers.contains(player.getUniqueId())) { tell(player, "&cA reroll is already in progress."); return; }
+        if (d.anomaly.isBlank()) { tell(player, "&cYou do not have an Anomaly."); return; }
+        d.pendingReroll = true; saveAll();
+        rollingPlayers.add(player.getUniqueId());
+        player.sendTitle(ChatColor.DARK_PURPLE + "REROLLING", ChatColor.LIGHT_PURPLE + "The Void is reshaping your fate...", 2, 30, 5);
+        player.getWorld().spawnParticle(Particle.PORTAL, player.getLocation().add(0, 1, 0), 90, .8, 1, .8, .12);
+        player.playSound(player.getLocation(), Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1f, .7f);
+        Bukkit.getScheduler().runTaskLater(this, () -> { if (player.isOnline()) finishReroll(player); rollingPlayers.remove(player.getUniqueId()); }, 40L);
+    }
+    private void finishReroll(Player player) {
+        PlayerData d = profile(player.getUniqueId());
+        if (!d.pendingReroll) return;
+        String next = randomAnomaly(d.anomaly);
+        assign(player, next);
+        player.sendTitle(ChatColor.DARK_PURPLE + "ANOMALY", ChatColor.LIGHT_PURPLE + next, 2, 45, 10);
+        player.getWorld().spawnParticle(Particle.WITCH, player.getLocation().add(0, 1, 0), 55, .7, .8, .7, .08);
     }
 
     @EventHandler public void onJoin(PlayerJoinEvent e) {
         PlayerData d = profile(e.getPlayer().getUniqueId());
         updateVoidAttributes(e.getPlayer());
+        if (d.pendingReroll) finishReroll(e.getPlayer());
         if (d.anomaly.isBlank()) e.getPlayer().sendMessage(msg("&7You do not have an Anomaly yet. Ask an administrator to roll one."));
     }
 
-    @EventHandler public void onQuit(PlayerQuitEvent e) { saveAll(); }
+    @EventHandler public void onQuit(PlayerQuitEvent e) { if (profile(e.getPlayer().getUniqueId()).pendingReroll) finishReroll(e.getPlayer()); rollingPlayers.remove(e.getPlayer().getUniqueId()); saveAll(); }
 
     @EventHandler public void onDeath(PlayerDeathEvent e) {
         Player victim = e.getEntity();
@@ -257,7 +306,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (kind == null) return;
         e.setCancelled(true);
         Player p = e.getPlayer(); PlayerData d = profile(p.getUniqueId());
-        if (kind.equals("REROLL")) { if (d.anomaly.isBlank()) { tell(p, "&cYou do not have an Anomaly."); return; } consumeOne(e.getItem(), p); assign(p, randomAnomaly(d.anomaly)); }
+        if (kind.equals("REROLL")) { if (d.anomaly.isBlank()) { tell(p, "&cYou do not have an Anomaly."); return; } if (d.pendingReroll || rollingPlayers.contains(p.getUniqueId())) { tell(p, "&cA reroll is already in progress."); return; } consumeOne(e.getItem(), p); beginReroll(p); }
         else if (kind.startsWith("UPGRADER_")) {
             int target = Integer.parseInt(kind.substring("UPGRADER_".length()));
             if (d.anomaly.isBlank() || target != d.stage + 1 || target > 3) { tell(p, "&cThat upgrader cannot be used right now."); return; }
@@ -593,14 +642,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void loadData() {
         if(!dataFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(dataFile);
         for(String key:y.getKeys(false))try{UUID id=UUID.fromString(key);PlayerData d=new PlayerData();String path=key+".";
-            d.anomaly=y.getString(path+"anomaly","");d.stage=y.getInt(path+"stage",1);d.kills=y.getInt(path+"kills",0);d.deaths=y.getInt(path+"deaths",0);
+            d.anomaly=y.getString(path+"anomaly","");d.stage=y.getInt(path+"stage",1);d.kills=y.getInt(path+"kills",0);d.deaths=y.getInt(path+"deaths",0);d.pendingReroll=y.getBoolean(path+"pending-reroll",false);
             ConfigurationSection slots=y.getConfigurationSection(path+"slots");if(slots!=null)for(String s:slots.getKeys(false))d.slots.put(Integer.parseInt(s),slots.getString(s));
             ConfigurationSection cds=y.getConfigurationSection(path+"cooldowns");if(cds!=null)for(String s:cds.getKeys(false))d.abilityCooldowns.put(s,cds.getLong(s));
             data.put(id,d);}catch(IllegalArgumentException ignored){}
     }
     private void saveAll() {
         if(dataFile==null)return;YamlConfiguration y=new YamlConfiguration();
-        for(var entry:data.entrySet()){String p=entry.getKey().toString();PlayerData d=entry.getValue();y.set(p+".anomaly",d.anomaly);y.set(p+".stage",d.stage);y.set(p+".kills",d.kills);y.set(p+".deaths",d.deaths);
+        for(var entry:data.entrySet()){String p=entry.getKey().toString();PlayerData d=entry.getValue();y.set(p+".anomaly",d.anomaly);y.set(p+".stage",d.stage);y.set(p+".kills",d.kills);y.set(p+".deaths",d.deaths);y.set(p+".pending-reroll",d.pendingReroll);
             for(var s:d.slots.entrySet())y.set(p+".slots."+s.getKey(),s.getValue());for(var c:d.abilityCooldowns.entrySet())y.set(p+".cooldowns."+c.getKey(),c.getValue());}
         try{getDataFolder().mkdirs();y.save(dataFile);}catch(IOException ex){getLogger().severe("Could not save player data: "+ex.getMessage());}
     }
@@ -626,11 +675,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(sub.equals("abilities")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}PlayerData d=profile(p.getUniqueId());tell(p,"&dAnomaly: &f"+d.anomaly+" &7| Stage "+d.stage+" | Kills "+d.kills+" | Deaths "+d.deaths+" | Death counter "+d.deaths);tell(p,"&dEquipped: &f"+d.slots);return true;}
         if(sub.equals("equip")){if(!(sender instanceof Player p)||args.length<3){tell(sender,"&cUsage: /anomaly equip <1-3> <ability>");return true;}try{int slot=Integer.parseInt(args[1]);String ability=args[2].toLowerCase(Locale.ROOT).replace('_','-');PlayerData d=profile(p.getUniqueId());if(slot<1||slot>3||!abilityAllowed(d.anomaly,ability)||requiredStage(ability)>d.stage){tell(p,"&cThat ability is not unlocked for your Anomaly or stage.");return true;}d.slots.put(slot,ability);saveAll();tell(p,"&aEquipped "+ability+" in slot "+slot+".");}catch(NumberFormatException ex){tell(p,"&cSlot must be 1, 2, or 3.");}return true;}
         if(sub.equals("castslot")){if(!(sender instanceof Player p)||args.length<2){tell(sender,"&cUsage: /anomaly castslot <1-3>");return true;}try{String ability=profile(p.getUniqueId()).slots.get(Integer.parseInt(args[1]));if(ability==null){tell(p,"&cThat slot is empty.");return true;}cast(p,ability);}catch(NumberFormatException ex){tell(p,"&cSlot must be 1, 2, or 3.");}return true;}
-        if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}assign(p,randomAnomaly(profile(p.getUniqueId()).anomaly));return true;}
+        if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}startRollAnimation(p);return true;}
         if(!admin(sender))return true;
         switch(sub){
             case "give","random"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [VOID|VOLTAGE]");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}assign(t,sub.equals("random")||args.length<3?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2]);}
-            case "rollall"->{for(Player t:Bukkit.getOnlinePlayers())if(profile(t.getUniqueId()).anomaly.isBlank())assign(t,randomAnomaly(""));tell(sender,"&aRolled eligible online players.");}
+            case "rollall"->{int count=0;for(Player t:Bukkit.getOnlinePlayers())if(profile(t.getUniqueId()).anomaly.isBlank()){startRollAnimation(t);count++;}tell(sender,"&aStarted Anomaly rolls for "+count+" eligible online players.");}
             case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{evolve(t,Integer.parseInt(args[2]));saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
             case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";t.getInventory().addItem(customItem(kind));tell(sender,"&aItem given.");}
             case "reset"->{if(args.length<2){tell(sender,"&cUsage: /anomaly reset <player>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}data.remove(t.getUniqueId());updateVoidAttributes(t);saveAll();tell(sender,"&aAnomaly progression reset for "+t.getName()+". Inventory and unrelated player data were not changed.");}
