@@ -1444,7 +1444,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         int minX = origin.getBlockX() - radius, maxX = origin.getBlockX() + radius;
         int minZ = origin.getBlockZ() - radius, maxZ = origin.getBlockZ() + radius;
         int minY = origin.getBlockY() - 1, maxY = minY + height - 1;
-        if (minY < world.getMinHeight() || maxY >= world.getMaxHeight()) {
+        if (minY < world.getMinHeight() || maxY >= world.getMaxHeight()
+                || !world.getWorldBorder().isInside(new Location(world, minX, minY, minZ))
+                || !world.getWorldBorder().isInside(new Location(world, maxX, maxY, maxZ))) {
             tell(caster, "&cThere is not enough room to create a Void Domain here.");
             return false;
         }
