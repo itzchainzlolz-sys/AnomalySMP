@@ -1003,30 +1003,31 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 for(Entity entity:center.getWorld().getNearbyEntities(center,r,r,r))if(entity instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);playSound(center,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,1,1);}
             case "godstrike" -> {
                 double radius = Math.max(1.0, getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0));
-                double dmg = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 7.0));
+                int strikes = Math.max(1, Math.min(100, getConfig().getInt("settings.abilities.voltage.godstrike.strikes", 30)));
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.voltage.godstrike.cooldown", 90))) return;
-                Location center = p.getLocation();
-                // Godstrike is a ground-radius attack: vertical height must not shrink its
-                // horizontal reach. Snapshot the full world player list before applying damage.
-                List<Player> marked = new ArrayList<>();
-                for (Player target : center.getWorld().getPlayers()) {
-                    if (target.equals(p) || !target.isOnline() || target.isDead()
-                            || target.getGameMode() == GameMode.SPECTATOR
-                            || trusted(p.getUniqueId(), target.getUniqueId())) continue;
-                    Location targetLocation = target.getLocation();
-                    double dx = targetLocation.getX() - center.getX();
-                    double dz = targetLocation.getZ() - center.getZ();
-                    if ((dx * dx) + (dz * dz) <= radius * radius) marked.add(target);
-                }
-                for (Player target : marked) {
-                    Location strikeAt = target.getLocation().clone();
-                    target.getWorld().strikeLightningEffect(strikeAt);
-                    spawnParticle(Particle.ELECTRIC_SPARK, strikeAt.clone().add(0, 1, 0), 45, .6, 1, .6, .12);
-                    spawnParticle(Particle.FLASH, strikeAt.clone().add(0, 1, 0), 2);
-                    damage(p, target, dmg);
-                }
-                tell(p, "&eGodstrike hit " + marked.size() + " player(s) within " + (int) radius + " blocks.");
+                Location center = p.getLocation().clone();
+                tell(p, "&eGodstrike unleashed! Lightning barrage incoming.");
                 playSound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, 1);
+
+                // Scatter visual lightning around the caster; this ability does not target players.
+                new org.bukkit.scheduler.BukkitRunnable() {
+                    int remaining = strikes;
+                    @Override public void run() {
+                        if (!p.isOnline() || remaining-- <= 0) {
+                            cancel();
+                            return;
+                        }
+                        double angle = ThreadLocalRandom.current().nextDouble(Math.PI * 2.0);
+                        double distance = Math.sqrt(ThreadLocalRandom.current().nextDouble()) * radius;
+                        int x = center.getBlockX() + (int) Math.round(Math.cos(angle) * distance);
+                        int z = center.getBlockZ() + (int) Math.round(Math.sin(angle) * distance);
+                        Location strikeAt = center.getWorld().getHighestBlockAt(x, z).getLocation().add(0.5, 1, 0.5);
+                        center.getWorld().strikeLightningEffect(strikeAt);
+                        spawnParticle(Particle.ELECTRIC_SPARK, strikeAt.clone().add(0, 1, 0), 24, .45, .8, .45, .08);
+                        spawnParticle(Particle.FLASH, strikeAt.clone().add(0, 1, 0), 1);
+                        if (remaining <= 0) cancel();
+                    }
+                }.runTaskTimer(this, 0L, 2L);
             }
             default -> tell(p,"&cUnknown Voltage ability.");
         }
