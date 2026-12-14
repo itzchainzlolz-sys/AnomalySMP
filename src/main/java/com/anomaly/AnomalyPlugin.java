@@ -1152,9 +1152,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
     }
     private boolean canFitItem(Player player, org.bukkit.inventory.ItemStack item) {
-        org.bukkit.inventory.ItemStack[] contents = player.getInventory().getStorageContents();
+        org.bukkit.inventory.ItemStack[] current = player.getInventory().getStorageContents();
+        org.bukkit.inventory.ItemStack[] snapshot = new org.bukkit.inventory.ItemStack[current.length];
+        for (int slot = 0; slot < current.length; slot++)
+            snapshot[slot] = current[slot] == null ? null : current[slot].clone();
         Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(item.clone());
-        player.getInventory().setStorageContents(contents);
+        player.getInventory().setStorageContents(snapshot);
         return leftovers.isEmpty();
     }
     private void purchaseTraderItem(Player player, String kind) {
