@@ -1,0 +1,309 @@
+package com.anomaly;
+
+import org.bukkit.*;
+import org.bukkit.command.*;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Vector;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+
+public final class AnomalyPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
+    private final Map<UUID, PlayerData> data = new HashMap<>();
+    private final Map<UUID, Set<UUID>> trusts = new HashMap<>();
+    private final Map<UUID, Map<UUID, Long>> requests = new HashMap<>();
+    private final Map<String, Long> cooldowns = new HashMap<>();
+    private File dataFile;
+    private File trustFile;
+    private NamespacedKey itemKey;
+    private NamespacedKey traderKey;
+
+    private static final class PlayerData {
+        String anomaly = "";
+        int stage = 1, kills = 0, deaths = 0;
+        final Map<Integer, String> slots = new HashMap<>();
+        final Map<String, Long> abilityCooldowns = new HashMap<>();
+        long lastRequest = 0L;
+    }
+
+    @Override public void onEnable() {
+        saveDefaultConfig();
+        itemKey = new NamespacedKey(this, "anomaly_item");
+        traderKey = new NamespacedKey(this, "anomaly_trader");
+        dataFile = new File(getDataFolder(), "players.yml");
+        trustFile = new File(getDataFolder(), "trust.yml");
+        loadData();
+        loadTrusts();
+        Objects.requireNonNull(getCommand("anomaly")).setExecutor(this);
+        Objects.requireNonNull(getCommand("anomaly")).setTabCompleter(this);
+        getServer().getPluginManager().registerEvents(this, this);
+        getServer().getScheduler().runTaskTimer(this, this::saveAll, 1200L, 1200L);
+        getLogger().info("AnomalySMP enabled.");
+    }
+
+    @Override public void onDisable() { saveAll(); saveTrusts(); }
+
+    private PlayerData profile(UUID id) { return data.computeIfAbsent(id, k -> new PlayerData()); }
+    private String msg(String s) { return ChatColor.translateAlternateColorCodes('&', getConfig().getString("messages.prefix", "&5&lANOMALY &8» ") + s); }
+    private void tell(CommandSender sender, String s) { sender.sendMessage(msg(s)); }
+    private boolean admin(CommandSender s) { if (s.hasPermission("anomaly.admin")) return true; tell(s, "&cYou do not have permission."); return false; }
+    private Player online(String name) { return Bukkit.getPlayerExact(name); }
+
+    private void assign(Player p, String type) {
+        PlayerData d = profile(p.getUniqueId());
+        d.anomaly = type.toUpperCase(Locale.ROOT); d.stage = 1; d.kills = 0; d.deaths = 0;
+        d.slots.clear(); d.abilityCooldowns.clear();
+        p.sendMessage(msg("&dYour Anomaly is &f" + d.anomaly + "&d."));
+        p.getWorld().spawnParticle(Particle.PORTAL, p.getLocation().add(0, 1, 0), 45, .6, 1, .6, .08);
+        p.playSound(p.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, .8f, .7f);
+        saveAll();
+    }
+
+    private String randomAnomaly(String avoid) {
+        List<String> available = getConfig().getStringList("settings.available-anomalies");
+        if (available.isEmpty()) available = List.of("VOID", "VOLTAGE");
+        List<String> choices = new ArrayList<>(available);
+        if (choices.size() > 1) choices.removeIf(a -> a.equalsIgnoreCase(avoid));
+        return choices.get(new Random().nextInt(choices.size())).toUpperCase(Locale.ROOT);
+    }
+
+    @EventHandler public void onJoin(PlayerJoinEvent e) {
+        PlayerData d = profile(e.getPlayer().getUniqueId());
+        if (d.anomaly.isBlank()) e.getPlayer().sendMessage(msg("&7You do not have an Anomaly yet. Ask an administrator to roll one."));
+    }
+
+    @EventHandler public void onQuit(PlayerQuitEvent e) { saveAll(); }
+
+    @EventHandler public void onDeath(PlayerDeathEvent e) {
+        Player victim = e.getEntity();
+        PlayerData vd = profile(victim.getUniqueId());
+        if (!vd.anomaly.isBlank()) {
+            vd.deaths++;
+            int threshold = Math.max(1, getConfig().getInt("settings.deaths-to-regress", 5));
+            if (vd.deaths >= threshold && vd.stage > 1) {
+                vd.stage--; vd.deaths = 0;
+                victim.sendMessage(msg("&cYour Anomaly regressed to Stage " + vd.stage + "."));
+                victim.getWorld().spawnParticle(Particle.SMOKE, victim.getLocation(), 35, .8, .5, .8, .04);
+                victim.getWorld().playSound(victim.getLocation(), Sound.ENTITY_WITHER_HURT, .7f, .7f);
+            }
+        }
+        Player killer = victim.getKiller();
+        if (killer != null && !killer.equals(victim)) {
+            PlayerData kd = profile(killer.getUniqueId());
+            if (!kd.anomaly.isBlank()) {
+                kd.kills++; kd.deaths = Math.max(0, kd.deaths - 1);
+                int s2 = getConfig().getInt("settings.kills-stage-2", 5);
+                int s3 = getConfig().getInt("settings.kills-stage-3", 10);
+                if (kd.kills >= s3 && kd.stage < 3) evolve(killer, 3);
+                else if (kd.kills >= s2 && kd.stage < 2) evolve(killer, 2);
+                if (kd.stage >= 2 && kd.anomaly.equals("VOID")) {
+                    double heal = getConfig().getDouble("void.kill-heal", 2.0);
+                    killer.setHealth(Math.min(killer.getMaxHealth(), killer.getHealth() + heal));
+                    killer.getWorld().spawnParticle(Particle.REVERSE_PORTAL, killer.getLocation().add(0, 1, 0), 12, .4, .5, .4, .02);
+                }
+            }
+        }
+        saveAll();
+    }
+
+    private void evolve(Player p, int stage) {
+        PlayerData d = profile(p.getUniqueId()); d.stage = Math.min(3, Math.max(1, stage));
+        p.sendMessage(msg("&aYour Anomaly evolved to Stage " + d.stage + "!"));
+        p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation().add(0, 1, 0), 35, .7, .8, .7, .06);
+        p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+    }
+
+    private boolean trusted(UUID a, UUID b) { return trusts.getOrDefault(a, Set.of()).contains(b) && trusts.getOrDefault(b, Set.of()).contains(a); }
+    @EventHandler public void onDamage(EntityDamageByEntityEvent e) {
+        if (!(e.getEntity() instanceof Player victim)) return;
+        Player attacker = null;
+        if (e.getDamager() instanceof Player p) attacker = p;
+        else if (e.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Player p) attacker = p;
+        if (attacker != null && getConfig().getBoolean("settings.trust.protect-all-pvp", true) && trusted(attacker.getUniqueId(), victim.getUniqueId())) e.setCancelled(true);
+    }
+
+    @EventHandler public void onInteract(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND || e.getItem() == null) return;
+        String kind = e.getItem().getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
+        if (kind == null) return;
+        Player p = e.getPlayer(); PlayerData d = profile(p.getUniqueId());
+        if (kind.equals("REROLL")) { if (d.anomaly.isBlank()) { tell(p, "&cYou do not have an Anomaly."); return; } consumeOne(e.getItem(), p); assign(p, randomAnomaly(d.anomaly)); }
+        else if (kind.startsWith("UPGRADER_")) {
+            int target = Integer.parseInt(kind.substring("UPGRADER_".length()));
+            if (d.anomaly.isBlank() || target != d.stage + 1 || target > 3) { tell(p, "&cThat upgrader cannot be used right now."); return; }
+            consumeOne(e.getItem(), p); evolve(p, target); saveAll();
+        }
+    }
+
+    private void consumeOne(org.bukkit.inventory.ItemStack item, Player p) {
+        if (item.getAmount() <= 1) p.getInventory().removeItem(item); else item.setAmount(item.getAmount() - 1);
+    }
+
+    private org.bukkit.inventory.ItemStack customItem(String kind) {
+        Material material = kind.equals("REROLL") ? Material.AMETHYST_SHARD : Material.NETHER_STAR;
+        org.bukkit.inventory.ItemStack item = new org.bukkit.inventory.ItemStack(material);
+        var meta = item.getItemMeta();
+        String name = switch (kind) { case "REROLL" -> "&5Anomaly Reroll Token"; case "UPGRADER_2" -> "&dStage 2 Anomaly Upgrader"; case "UPGRADER_3" -> "&5Stage 3 Anomaly Upgrader"; case "FRAGMENT" -> "&dAnomaly Fragment"; case "CRYSTAL" -> "&5Void Crystal"; default -> "&6Ancient Core"; };
+        meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
+        meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, kind);
+        item.setItemMeta(meta); return item;
+    }
+
+    private void cast(Player p, String ability) {
+        PlayerData d = profile(p.getUniqueId());
+        if (d.anomaly.isBlank()) { tell(p, "&cYou do not have an Anomaly."); return; }
+        String a = ability.toLowerCase(Locale.ROOT).replace('_', '-');
+        int required = (a.equals("void-burst") || a.equals("lightning-strike")) ? 1 :
+                (Set.of("void-step","lightning-strike-plus","flash-dash").contains(a) ? 2 : 3);
+        if (d.stage < required) { tell(p, "&cThat ability requires Stage " + required + "."); return; }
+        if (d.anomaly.equals("VOID")) castVoid(p, a, d);
+        else if (d.anomaly.equals("VOLTAGE")) castVoltage(p, a, d);
+        else tell(p, "&cUnknown Anomaly.");
+    }
+
+    private boolean ready(Player p, PlayerData d, String key, int seconds) {
+        long now = System.currentTimeMillis(), until = d.abilityCooldowns.getOrDefault(key, 0L);
+        if (until > now) { tell(p, "&c" + ((until - now + 999) / 1000) + "s cooldown remaining."); return false; }
+        d.abilityCooldowns.put(key, now + seconds * 1000L); return true;
+    }
+    private List<Player> targets(Player p, double radius) {
+        return p.getNearbyEntities(radius, radius, radius).stream().filter(Player.class::isInstance).map(Player.class::cast)
+                .filter(t -> !t.equals(p) && !trusted(p.getUniqueId(), t.getUniqueId())).toList();
+    }
+    private void damage(Player caster, Player target, double amount) {
+        if (target.isOnline() && !trusted(caster.getUniqueId(), target.getUniqueId())) target.damage(amount, caster);
+    }
+
+    private void castVoid(Player p, String a, PlayerData d) {
+        switch (a) {
+            case "void-burst" -> { int cd=getConfig().getInt("settings.abilities.void.void-burst.cooldown",8); if(!ready(p,d,a,cd))return;
+                double r=getConfig().getDouble("settings.abilities.void.void-burst.radius",5);
+                p.getWorld().spawnParticle(Particle.PORTAL,p.getLocation(),100,1,1,1,.15);
+                for(Player t:targets(p,r)){ Vector v=t.getLocation().toVector().subtract(p.getLocation().toVector()).normalize().multiply(getConfig().getDouble("settings.abilities.void.void-burst.knockback",1.4)); v.setY(.45); t.setVelocity(v); }
+                p.getWorld().playSound(p.getLocation(),Sound.ENTITY_ENDERMAN_SCREAM,1,.8f); }
+            case "void-step", "rift-walk" -> { int cd=getConfig().getInt("settings.abilities.void."+a+".cooldown",a.equals("void-step")?12:20); if(!ready(p,d,a,cd))return;
+                double dist=getConfig().getDouble("settings.abilities.void."+a+".distance",a.equals("void-step")?6:12);
+                Location dest=safeDestination(p,dist); if(dest==null){tell(p,"&cNo safe landing spot.");d.abilityCooldowns.remove(a);return;}
+                Location old=p.getLocation(); p.getWorld().spawnParticle(Particle.REVERSE_PORTAL,old,50,.5,1,.5,.1); p.teleport(dest);
+                p.getWorld().spawnParticle(Particle.PORTAL,dest,60,.5,1,.5,.1); p.playSound(dest,Sound.ENTITY_ENDERMAN_TELEPORT,1,1); }
+            case "singularity-burst" -> { if(d.stage<3){tell(p,"&cRequires Stage 3.");return;} if(!ready(p,d,a,getConfig().getInt("settings.abilities.void.singularity-burst.cooldown",15)))return;
+                double r=getConfig().getDouble("settings.abilities.void.singularity-burst.radius",7), dmg=getConfig().getDouble("settings.abilities.void.singularity-burst.damage",4);
+                Location c=p.getLocation(); p.getWorld().spawnParticle(Particle.DRAGON_BREATH,c,100,1,1,1,.12);
+                for(Player t:targets(p,r)){Vector pull=c.toVector().subtract(t.getLocation().toVector()).normalize().multiply(.8);t.setVelocity(pull);damage(p,t,dmg);}
+                p.playSound(c,Sound.ENTITY_WITHER_SHOOT,1,.65f); }
+            case "black-hole" -> { if(!ready(p,d,a,getConfig().getInt("settings.abilities.void.black-hole.cooldown",60)))return;
+                Location center=p.getTargetBlockExact(18)==null?p.getLocation().add(p.getLocation().getDirection().multiply(6)):p.getTargetBlockExact(18).getLocation().add(.5,1,.5);
+                int duration=Math.max(1,getConfig().getInt("settings.abilities.void.black-hole.duration-seconds",5));
+                double radius=getConfig().getDouble("settings.abilities.void.black-hole.radius",8), dmg=getConfig().getDouble("settings.abilities.void.black-hole.damage-per-second",1);
+                new org.bukkit.scheduler.BukkitRunnable(){int tick=0; public void run(){if(!p.isOnline()||tick++>=duration*4){cancel();return;}
+                    p.getWorld().spawnParticle(Particle.PORTAL,center,35,1,1,1,.02);
+                    for(Player t:targets(p,radius)){Vector v=center.toVector().subtract(t.getLocation().toVector()).normalize().multiply(.25);t.setVelocity(v);if(tick%4==0)damage(p,t,dmg);}
+                }}.runTaskTimer(this,0L,5L); p.playSound(center,Sound.BLOCK_RESPAWN_ANCHOR_CHARGE,1,.5f); }
+            default -> tell(p,"&cUnknown Void ability.");
+        }
+    }
+
+    private Location safeDestination(Player p,double distance) {
+        Location start=p.getLocation(); Vector dir=start.getDirection().setY(0).normalize();
+        for(double d=distance;d>=1;d-=.5){Location at=start.clone().add(dir.clone().multiply(d)); at.setY(start.getY());
+            if(at.getBlock().isPassable()&&at.clone().add(0,1,0).getBlock().isPassable()&&at.clone().subtract(0,1,0).getBlock().getType().isSolid())return at;}
+        return null;
+    }
+
+    private void castVoltage(Player p,String a,PlayerData d) {
+        switch(a) {
+            case "lightning-strike", "lightning-strike-plus" -> {int cd=getConfig().getInt("settings.abilities.voltage.lightning-strike.cooldown",10);if(!ready(p,d,a,cd))return;
+                double range=getConfig().getDouble("settings.abilities.voltage.lightning-strike.range",24),radius=getConfig().getDouble("settings.abilities.voltage.lightning-strike.radius",3.5),dmg=getConfig().getDouble("settings.abilities.voltage.lightning-strike.damage",4);
+                Location hit=p.getTargetBlockExact((int)range)==null?p.getLocation().add(p.getLocation().getDirection().multiply(range)):p.getTargetBlockExact((int)range).getLocation().add(.5,1,.5);
+                p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,hit,80,1,1,1,.12);p.getWorld().strikeLightningEffect(hit);
+                for(Entity e:hit.getWorld().getNearbyEntities(hit,radius,radius,radius))if(e instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);
+                p.playSound(hit,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,.8f,1.2f);}
+            case "flash-dash", "thunder-dash" -> {int cd=getConfig().getInt("settings.abilities.voltage."+a.replace('-','.')+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
+                double distance=getConfig().getDouble("settings.abilities.voltage."+a.replace('-','.')+".distance",a.equals("flash-dash")?7:11);
+                Vector dir=p.getLocation().getDirection().normalize();Location origin=p.getLocation();Vector velocity=dir.multiply(Math.min(2.0,distance/5));velocity.setY(Math.max(.25,velocity.getY()));p.setVelocity(velocity);
+                p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,origin,60,.5,.7,.5,.15);
+                for(Player t:targets(p,3))damage(p,t,a.equals("flash-dash")?2:4);}
+            case "thunderstorm" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.thunderstorm.cooldown",25)))return;
+                Location center=p.getTargetBlockExact(24)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(24).getLocation();
+                int count=getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes",5);double r=getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius",6),dmg=getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage",3);
+                for(int i=0;i<count;i++){Location at=center.clone().add((Math.random()-.5)*r*2,0,(Math.random()-.5)*r*2);p.getWorld().strikeLightningEffect(at);p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,at,35,.5,1,.5,.1);}
+                for(Player t:targets(p,r))damage(p,t,dmg);p.playSound(center,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,1,1);}
+            case "godstrike" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.godstrike.cooldown",90)))return;
+                double radius=getConfig().getDouble("settings.abilities.voltage.godstrike.radius",24),dmg=getConfig().getDouble("settings.abilities.voltage.godstrike.damage",6);
+                List<Player> marked=targets(p,radius);for(Player t:marked){t.sendMessage(msg("&eYou feel electricity gathering around you!"));t.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,t.getLocation(),25,.5,1,.5,.1);}
+                long delay=Math.max(1,getConfig().getLong("settings.abilities.voltage.godstrike.warning-ticks",40));
+                Bukkit.getScheduler().runTaskLater(this,()->{if(!p.isOnline())return;for(Player t:marked)if(t.isOnline()&&!trusted(p.getUniqueId(),t.getUniqueId())){t.getWorld().strikeLightningEffect(t.getLocation());t.getWorld().spawnParticle(Particle.FLASH,t.getLocation(),2);damage(p,t,dmg);}p.getWorld().playSound(p.getLocation(),Sound.ENTITY_LIGHTNING_BOLT_THUNDER,1,1);},delay);}
+            default -> tell(p,"&cUnknown Voltage ability.");
+        }
+    }
+
+    private void loadData() {
+        if(!dataFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(dataFile);
+        for(String key:y.getKeys(false))try{UUID id=UUID.fromString(key);PlayerData d=new PlayerData();String path=key+".";
+            d.anomaly=y.getString(path+"anomaly","");d.stage=y.getInt(path+"stage",1);d.kills=y.getInt(path+"kills",0);d.deaths=y.getInt(path+"deaths",0);
+            ConfigurationSection slots=y.getConfigurationSection(path+"slots");if(slots!=null)for(String s:slots.getKeys(false))d.slots.put(Integer.parseInt(s),slots.getString(s));
+            ConfigurationSection cds=y.getConfigurationSection(path+"cooldowns");if(cds!=null)for(String s:cds.getKeys(false))d.abilityCooldowns.put(s,cds.getLong(s));
+            data.put(id,d);}catch(IllegalArgumentException ignored){}
+    }
+    private void saveAll() {
+        if(dataFile==null)return;YamlConfiguration y=new YamlConfiguration();
+        for(var entry:data.entrySet()){String p=entry.getKey().toString();PlayerData d=entry.getValue();y.set(p+".anomaly",d.anomaly);y.set(p+".stage",d.stage);y.set(p+".kills",d.kills);y.set(p+".deaths",d.deaths);
+            for(var s:d.slots.entrySet())y.set(p+".slots."+s.getKey(),s.getValue());for(var c:d.abilityCooldowns.entrySet())y.set(p+".cooldowns."+c.getKey(),c.getValue());}
+        try{getDataFolder().mkdirs();y.save(dataFile);}catch(IOException ex){getLogger().severe("Could not save player data: "+ex.getMessage());}
+    }
+    private void loadTrusts(){if(!trustFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(trustFile);for(String key:y.getKeys(false))try{UUID id=UUID.fromString(key);Set<UUID> set=new HashSet<>();for(String v:y.getStringList(key))try{set.add(UUID.fromString(v));}catch(IllegalArgumentException ignored){}trusts.put(id,set);}catch(IllegalArgumentException ignored){}}
+    private void saveTrusts(){if(trustFile==null)return;YamlConfiguration y=new YamlConfiguration();for(var e:trusts.entrySet())y.set(e.getKey().toString(),e.getValue().stream().map(UUID::toString).toList());try{getDataFolder().mkdirs();y.save(trustFile);}catch(IOException ex){getLogger().severe("Could not save trusts: "+ex.getMessage());}}
+
+    @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args) {
+        if(args.length==0){tell(sender,"&d/anomaly roll, cast <ability>, trust <player>, abilities, give, setstage, upgrader, rerolltoken, reset, trader");return true;}
+        String sub=args[0].toLowerCase(Locale.ROOT);
+        if(sub.equals("trust")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}trustCommand(p,args);return true;}
+        if(sub.equals("cast")){if(!(sender instanceof Player p)||args.length<2){tell(sender,"&cUsage: /anomaly cast <ability>");return true;}cast(p,args[1]);return true;}
+        if(sub.equals("abilities")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}PlayerData d=profile(p.getUniqueId());tell(p,"&dAnomaly: &f"+d.anomaly+" &7| Stage "+d.stage+" | Kills "+d.kills+" | Deaths "+d.deaths);return true;}
+        if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}assign(p,randomAnomaly(profile(p.getUniqueId()).anomaly));return true;}
+        if(!admin(sender))return true;
+        switch(sub){
+            case "give","random"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [VOID|VOLTAGE]");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}assign(t,sub.equals("random")||args.length<3?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2]);}
+            case "rollall"->{for(Player t:Bukkit.getOnlinePlayers())if(profile(t.getUniqueId()).anomaly.isBlank())assign(t,randomAnomaly(""));tell(sender,"&aRolled eligible online players.");}
+            case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{evolve(t,Integer.parseInt(args[2]));saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
+            case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";t.getInventory().addItem(customItem(kind));tell(sender,"&aItem given.");}
+            case "reset"->{if(args.length<2){tell(sender,"&cUsage: /anomaly reset <player>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}data.remove(t.getUniqueId());saveAll();tell(sender,"&aAnomaly data reset for "+t.getName()+".");}
+            case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long end=System.currentTimeMillis()+Math.max(0,Integer.parseInt(args[2]))*1000L;PlayerData d=profile(t.getUniqueId());for(String k:new ArrayList<>(d.abilityCooldowns.keySet()))d.abilityCooldowns.put(k,end);tell(sender,"&aCooldowns updated.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
+            case "reload"->{reloadConfig();tell(sender,"&aConfiguration reloaded.");}
+            case "trader"->{tell(sender,"&cTrader GUI is not available in this initial commit yet.");}
+            default -> tell(sender,"&cUnknown command. Use /anomaly.");
+        }return true;
+    }
+
+    private void trustCommand(Player p,String[] a) {
+        if(a.length<2){tell(p,"&cUsage: /anomaly trust <player|accept|deny|remove|list|requests>");return;}
+        String action=a[1].toLowerCase(Locale.ROOT);UUID id=p.getUniqueId();
+        if(action.equals("list")){Set<UUID> set=trusts.getOrDefault(id,Set.of());tell(p,"&dTrusted: &f"+set.stream().map(u->{OfflinePlayer o=Bukkit.getOfflinePlayer(u);return o.getName()==null?u.toString():o.getName();}).toList());return;}
+        if(action.equals("requests")){tell(p,"&dPending requests: &f"+requests.getOrDefault(id,Map.of()).keySet().stream().map(u->Bukkit.getOfflinePlayer(u).getName()).toList());return;}
+        if(a.length<3){tell(p,"&cSpecify a player.");return;}
+        Player other=online(a[2]);if(other==null){tell(p,"&cThat player must be online.");return;}UUID oid=other.getUniqueId();
+        if(action.equals("accept")){Long expiry=requests.getOrDefault(id,Map.of()).get(oid);if(expiry==null||expiry<System.currentTimeMillis()){tell(p,"&cNo valid request from that player.");return;}requests.get(id).remove(oid);trusts.computeIfAbsent(id,k->new HashSet<>()).add(oid);trusts.computeIfAbsent(oid,k->new HashSet<>()).add(id);saveTrusts();tell(p,"&aYou are now mutually trusted with "+other.getName()+".");tell(other,"&a"+p.getName()+" accepted your trust request.");}
+        else if(action.equals("deny")){Map<UUID,Long> r=requests.get(id);if(r!=null)r.remove(oid);tell(p,"&7Request denied.");}
+        else if(action.equals("remove")){Set<UUID>s=trusts.get(id);if(s!=null)s.remove(oid);s=trusts.get(oid);if(s!=null)s.remove(id);saveTrusts();tell(p,"&cTrust removed.");}
+        else {if(oid.equals(id)){tell(p,"&cYou cannot trust yourself.");return;}long now=System.currentTimeMillis();PlayerData d=profile(id);if(now-d.lastRequest<getConfig().getLong("settings.trust.request-cooldown-seconds",15)*1000L){tell(p,"&cWait before sending another request.");return;}if(trusted(id,oid)){tell(p,"&cAlready trusted.");return;}d.lastRequest=now;requests.computeIfAbsent(oid,k->new HashMap<>()).put(id,now+getConfig().getLong("settings.trust.request-expiry-seconds",120)*1000L);tell(p,"&aTrust request sent to "+other.getName()+".");tell(other,"&d"+p.getName()+" wants to trust you. Use /anomaly trust accept "+p.getName()+".");}
+    }
+
+    @Override public List<String> onTabComplete(CommandSender s,Command c,String a,String[] args) {
+        if(args.length==1)return List.of("roll","rollall","cast","abilities","trust","give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem","trader","reload").stream().filter(x->x.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
+        if(args.length==2&&args[0].equalsIgnoreCase("cast"))return List.of("void-burst","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","flash-dash","thunderstorm","thunder-dash","godstrike");
+        if(args.length==2&&Set.of("give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem").contains(args[0].toLowerCase(Locale.ROOT)))return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
+        return Collections.emptyList();
+    }
+}
