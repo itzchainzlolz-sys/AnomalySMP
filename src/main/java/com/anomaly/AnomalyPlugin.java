@@ -1409,7 +1409,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     for (Player candidate : p.getWorld().getPlayers()) {
                         if (candidate.equals(p) || !candidate.isOnline()
                                 || trusted(p.getUniqueId(), candidate.getUniqueId())) continue;
-                        Vector toTarget = candidate.getBoundingBox().getCenter().toVector().subtract(origin.toVector());
+                        Vector toTarget = candidate.getBoundingBox().getCenter().subtract(origin.toVector());
                         double along = toTarget.dot(look);
                         if (along <= 0 || along > range || along >= nearestAlongRay) continue;
                         double distanceFromRay = toTarget.subtract(look.clone().multiply(along)).length();
