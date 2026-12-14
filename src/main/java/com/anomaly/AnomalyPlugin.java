@@ -602,6 +602,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (isAnomalyItem(event.getMainHandItem())) event.setCancelled(true);
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onAnomalyArmorStand(org.bukkit.event.player.PlayerArmorStandManipulateEvent event) {
+        if (isAnomalyItem(event.getPlayerItem()) || isAnomalyItem(event.getArmorStandItem()))
+            event.setCancelled(true);
+    }
+
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onAnomalyItemFrame(PlayerItemFrameChangeEvent event) {
         if(isAnomalyItem(event.getItemStack())||isAnomalyItem(event.getItemFrame().getItem())) event.setCancelled(true);
