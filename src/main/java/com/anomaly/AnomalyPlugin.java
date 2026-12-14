@@ -836,13 +836,45 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         tell(other, "&d" + p.getName() + " wants to trust you. Use /anomaly trust accept " + p.getName() + ".");
     }
 
-    @Override public List<String> onTabComplete(CommandSender s,Command c,String a,String[] args) {
-        if(args.length==1)return List.of("roll","rollall","cast","castslot","equip","abilities","trust","give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem","ability","trader","reload").stream().filter(x->x.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
-        if(args.length==2&&args[0].equalsIgnoreCase("cast"))return List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike");
-        if(args.length==2&&args[0].equalsIgnoreCase("trader"))return List.of("spawn","remove","respawn");
-        if(args.length==3&&args[0].equalsIgnoreCase("equip"))return List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike");
-        if(args.length==2&&Set.of("give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem","ability").contains(args[0].toLowerCase(Locale.ROOT)))return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
-        if(args.length==3&&args[0].equalsIgnoreCase("ability"))return List.of("1","2","3");
-        return Collections.emptyList();
+    @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        List<String> suggestions = new ArrayList<>();
+        if (args.length == 1) {
+            suggestions.addAll(List.of("roll", "rollall", "cast", "castslot", "equip", "abilities", "trust",
+                    "give", "random", "setstage", "upgrader", "rerolltoken", "cooldown", "reset", "giveitem",
+                    "ability", "trader", "reload"));
+        } else {
+            String sub = args[0].toLowerCase(Locale.ROOT);
+            if (args.length == 2) {
+                switch (sub) {
+                    case "cast" -> suggestions.addAll(List.of("void-burst", "void-burst-plus", "void-step", "singularity-burst",
+                            "rift-walk", "black-hole", "lightning-strike", "lightning-strike-plus", "flash-dash",
+                            "thunderstorm", "thunder-dash", "godstrike"));
+                    case "equip", "castslot" -> suggestions.addAll(List.of("1", "2", "3"));
+                    case "trader" -> suggestions.addAll(List.of("spawn", "remove", "respawn"));
+                    case "trust" -> { suggestions.addAll(List.of("accept", "deny", "remove", "list", "requests")); Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName())); }
+                    case "give", "random", "setstage", "upgrader", "rerolltoken", "cooldown", "reset", "giveitem", "ability" ->
+                            Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName()));
+                }
+            } else if (args.length == 3) {
+                switch (sub) {
+                    case "give" -> suggestions.addAll(List.of("VOID", "VOLTAGE"));
+                    case "upgrader" -> suggestions.addAll(List.of("2", "3"));
+                    case "giveitem" -> suggestions.addAll(List.of("FRAGMENT", "CRYSTAL", "CORE", "REROLL", "UPGRADER_2", "UPGRADER_3"));
+                    case "equip" -> suggestions.addAll(List.of("void-burst", "void-burst-plus", "void-step", "singularity-burst",
+                            "rift-walk", "black-hole", "lightning-strike", "lightning-strike-plus", "flash-dash",
+                            "thunderstorm", "thunder-dash", "godstrike"));
+                    case "ability" -> suggestions.addAll(List.of("1", "2", "3"));
+                    case "trust" -> Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName()));
+                }
+            } else if (args.length == 4 && sub.equals("ability")) {
+                suggestions.addAll(List.of("void-burst", "void-burst-plus", "void-step", "singularity-burst",
+                        "rift-walk", "black-hole", "lightning-strike", "lightning-strike-plus", "flash-dash",
+                        "thunderstorm", "thunder-dash", "godstrike"));
+            } else if (args.length == 3 && sub.equals("cooldown")) {
+                suggestions.addAll(List.of("0", "10", "30", "60"));
+            }
+        }
+        String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
+        return suggestions.stream().filter(value -> value.toLowerCase(Locale.ROOT).startsWith(prefix)).distinct().toList();
     }
 }
