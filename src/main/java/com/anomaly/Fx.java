@@ -1,0 +1,734 @@
+package com.anomaly;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.Vector;
+
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * Visual and audio effects for AnomalySMP.
+ *
+ * Everything in here is cosmetic: nothing in this class changes damage, cooldowns, velocity,
+ * blocks or saved data. All effects respect settings.effects.particles-enabled and
+ * settings.effects.sounds-enabled, and nothing is scheduled while the plugin is disabled.
+ */
+final class Fx {
+    // Void palette
+    static final Color VOID_LIGHT = Color.fromRGB(200, 100, 255);
+    static final Color VOID_MID = Color.fromRGB(125, 25, 215);
+    static final Color VOID_DARK = Color.fromRGB(18, 0, 38);
+    // Air palette
+    static final Color AIR_WHITE = Color.fromRGB(248, 252, 255);
+    static final Color AIR_SKY = Color.fromRGB(150, 215, 255);
+    static final Color AIR_TEAL = Color.fromRGB(110, 235, 225);
+    // Voltage palette
+    static final Color VOLT_BLUE = Color.fromRGB(70, 170, 255);
+    static final Color VOLT_WHITE = Color.fromRGB(235, 248, 255);
+    static final Color VOLT_YELLOW = Color.fromRGB(255, 232, 90);
+    // Misc
+    static final Color GOLD = Color.fromRGB(255, 215, 90);
+    static final Color STORM_GREY = Color.fromRGB(70, 72, 92);
+    static final Color ASH_GREY = Color.fromRGB(90, 90, 100);
+
+    private final JavaPlugin plugin;
+
+    Fx(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    // ------------------------------------------------------------------
+    // Core helpers
+    // ------------------------------------------------------------------
+
+    private boolean particlesOn() {
+        return plugin.getConfig().getBoolean("settings.effects.particles-enabled", true);
+    }
+
+    private boolean soundsOn() {
+        return plugin.getConfig().getBoolean("settings.effects.sounds-enabled", true);
+    }
+
+    private static boolean ok(Location l) {
+        return l != null && l.getWorld() != null;
+    }
+
+    private static double rnd() {
+        return ThreadLocalRandom.current().nextDouble();
+    }
+
+    private static double rnd(double spread) {
+        return (ThreadLocalRandom.current().nextDouble() - 0.5) * 2.0 * spread;
+    }
+
+    /** Starts a repeating task, but only while the plugin is enabled (safe to call from onDisable paths). */
+    private void start(BukkitRunnable task, long period) {
+        if (!plugin.isEnabled()) return;
+        task.runTaskTimer(plugin, 0L, period);
+    }
+
+    void dust(Location l, int count, double ox, double oy, double oz, Color color, float size) {
+        if (!particlesOn() || !ok(l)) return;
+        l.getWorld().spawnParticle(Particle.DUST, l, count, ox, oy, oz, 0, new Particle.DustOptions(color, size));
+    }
+
+    void blend(Location l, int count, double ox, double oy, double oz, Color from, Color to, float size) {
+        if (!particlesOn() || !ok(l)) return;
+        l.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, l, count, ox, oy, oz, 0,
+                new Particle.DustTransition(from, to, size));
+    }
+
+    void puff(Particle particle, Location l, int count, double ox, double oy, double oz, double speed) {
+        if (!particlesOn() || !ok(l)) return;
+        l.getWorld().spawnParticle(particle, l, count, ox, oy, oz, speed);
+    }
+
+    /** One particle that travels in the given direction (count 0 means the offset is a velocity). */
+    private void push(Particle particle, Location l, double dx, double dy, double dz, double speed) {
+        if (!particlesOn() || !ok(l)) return;
+        l.getWorld().spawnParticle(particle, l, 0, dx, dy, dz, speed);
+    }
+
+    void sound(Location l, Sound s, float volume, float pitch) {
+        if (!soundsOn() || !ok(l)) return;
+        l.getWorld().playSound(l, s, volume, pitch);
+    }
+
+    /** Plays a sound only the given player can hear. */
+    void privateSound(Player player, Sound s, float volume, float pitch) {
+        if (!soundsOn() || player == null || !player.isOnline()) return;
+        player.playSound(player.getLocation(), s, volume, pitch);
+    }
+
+    void privateSoundLater(final Player player, long delayTicks, final Sound s, final float volume, final float pitch) {
+        if (!plugin.isEnabled()) return;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> privateSound(player, s, volume, pitch), Math.max(1L, delayTicks));
+    }
+
+    // ------------------------------------------------------------------
+    // Shapes
+    // ------------------------------------------------------------------
+
+    void ring(Location c, double radius, int points, double yOffset, double rotation, Color from, Color to, float size) {
+        if (!particlesOn() || !ok(c)) return;
+        for (int i = 0; i < points; i++) {
+            double a = rotation + (Math.PI * 2.0 * i / points);
+            Location at = c.clone().add(Math.cos(a) * radius, yOffset, Math.sin(a) * radius);
+            blend(at, 1, 0, 0, 0, from, to, size);
+        }
+    }
+
+    /** A flat ring of particles that fly outward from the center. */
+    void outwardRing(Particle particle, Location c, int points, double speed) {
+        if (!particlesOn() || !ok(c)) return;
+        for (int i = 0; i < points; i++) {
+            double a = Math.PI * 2.0 * i / points;
+            push(particle, c, Math.cos(a), 0.02, Math.sin(a), speed);
+        }
+    }
+
+    void sphere(Location c, double radius, int points, Color from, Color to, float size) {
+        if (!particlesOn() || !ok(c)) return;
+        for (int i = 0; i < points; i++) {
+            double u = rnd() * 2.0 - 1.0;
+            double a = rnd() * Math.PI * 2.0;
+            double r = Math.sqrt(Math.max(0.0, 1.0 - u * u));
+            Location at = c.clone().add(Math.cos(a) * r * radius, u * radius, Math.sin(a) * r * radius);
+            blend(at, 1, 0, 0, 0, from, to, size);
+        }
+    }
+
+    /** An expanding ground shockwave ring. */
+    void shockwave(Location center, final double maxRadius, final int ticks, final Color from, final Color to, final Particle outward) {
+        if (!particlesOn() || !ok(center) || !plugin.isEnabled()) return;
+        final Location c = center.clone();
+        final int total = Math.max(1, ticks);
+        start(new BukkitRunnable() {
+            int t = 0;
+
+            @Override
+            public void run() {
+                t++;
+                double r = maxRadius * t / total;
+                int points = Math.max(12, (int) (r * 9.0));
+                ring(c, r, points, 0.12, t * 0.25, from, to, 1.35f);
+                if (outward != null && t % 2 == 0) outwardRing(outward, c.clone().add(0, 0.15, 0), Math.max(8, points / 2), 0.12);
+                if (t >= total) cancel();
+            }
+        }, 1L);
+    }
+
+    /** A rising two-strand spiral that follows the player. */
+    void helix(final Player player, final int ticks, final double radius, final double height,
+               final Color from, final Color to, final Particle accent) {
+        if (!particlesOn() || player == null || !plugin.isEnabled()) return;
+        final int total = Math.max(1, ticks);
+        start(new BukkitRunnable() {
+            int t = 0;
+
+            @Override
+            public void run() {
+                if (!player.isOnline() || player.isDead()) {
+                    cancel();
+                    return;
+                }
+                t++;
+                double progress = (double) t / total;
+                Location base = player.getLocation();
+                for (int strand = 0; strand < 2; strand++) {
+                    double a = t * 0.55 + strand * Math.PI;
+                    Location at = base.clone().add(Math.cos(a) * radius, progress * height, Math.sin(a) * radius);
+                    blend(at, 2, 0.03, 0.03, 0.03, from, to, 1.25f);
+                    if (accent != null) puff(accent, at, 1, 0.02, 0.02, 0.02, 0.0);
+                }
+                if (t >= total) cancel();
+            }
+        }, 1L);
+    }
+
+    /** A jagged vertical bolt that ends at the given ground location. */
+    void skyBolt(Location ground) {
+        if (!particlesOn() || !ok(ground)) return;
+        double height = 20.0;
+        double step = 0.7;
+        double jitter = 0.0;
+        double ox = 0.0;
+        double oz = 0.0;
+        for (double y = height; y >= 0.0; y -= step) {
+            double taper = y / height;
+            jitter = 0.45 * taper;
+            ox += rnd(jitter);
+            oz += rnd(jitter);
+            ox *= 0.92;
+            oz *= 0.92;
+            Location at = ground.clone().add(ox * taper, y, oz * taper);
+            dust(at, 1, 0, 0, 0, VOLT_BLUE, 1.3f);
+            dust(at, 1, 0.05, 0.05, 0.05, VOLT_WHITE, 0.8f);
+            if (rnd() < 0.3) puff(Particle.ELECTRIC_SPARK, at, 1, 0.1, 0.1, 0.1, 0.02);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Theme helpers
+    // ------------------------------------------------------------------
+
+    private static Color themePrimary(String anomaly) {
+        if ("VOID".equals(anomaly)) return VOID_LIGHT;
+        if ("AIR".equals(anomaly)) return AIR_WHITE;
+        return VOLT_BLUE;
+    }
+
+    private static Color themeSecondary(String anomaly) {
+        if ("VOID".equals(anomaly)) return VOID_DARK;
+        if ("AIR".equals(anomaly)) return AIR_SKY;
+        return VOLT_YELLOW;
+    }
+
+    private static Particle themeParticle(String anomaly) {
+        if ("VOID".equals(anomaly)) return Particle.REVERSE_PORTAL;
+        if ("AIR".equals(anomaly)) return Particle.CLOUD;
+        return Particle.ELECTRIC_SPARK;
+    }
+
+    // ------------------------------------------------------------------
+    // Progression / roller (sounds here are private to the player)
+    // ------------------------------------------------------------------
+
+    void stageUp(Player p, int stage) {
+        Location body = p.getLocation().add(0, 1, 0);
+        Color from = stage >= 3 ? GOLD : AIR_TEAL;
+        Color to = stage >= 3 ? VOID_LIGHT : VOLT_WHITE;
+        helix(p, 24, 1.0, 2.4, from, to, Particle.END_ROD);
+        shockwave(p.getLocation(), stage >= 3 ? 5.5 : 4.0, 8, from, to, Particle.END_ROD);
+        puff(Particle.END_ROD, body, stage >= 3 ? 70 : 45, 0.6, 0.9, 0.6, 0.08);
+        sphere(body, 1.6, stage >= 3 ? 70 : 40, from, to, 1.3f);
+
+        privateSound(p, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.0f);
+        privateSound(p, Sound.BLOCK_BEACON_POWER_SELECT, 0.8f, 1.4f);
+        privateSoundLater(p, 4, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.0f);
+        privateSoundLater(p, 7, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.3f);
+        privateSoundLater(p, 10, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.7f);
+        privateSoundLater(p, 14, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.0f);
+        if (stage >= 3) {
+            privateSoundLater(p, 6, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.3f, 1.4f);
+            privateSoundLater(p, 18, Sound.ENTITY_FIREWORK_ROCKET_TWINKLE, 1f, 1.0f);
+            privateSoundLater(p, 22, Sound.ENTITY_FIREWORK_ROCKET_TWINKLE, 1f, 1.3f);
+        } else {
+            privateSoundLater(p, 18, Sound.ENTITY_FIREWORK_ROCKET_TWINKLE, 0.9f, 1.2f);
+        }
+    }
+
+    void stageDown(Player p) {
+        Location body = p.getLocation().add(0, 1, 0);
+        puff(Particle.SMOKE, body, 40, 0.5, 0.7, 0.5, 0.03);
+        sphere(body, 1.2, 30, ASH_GREY, VOID_DARK, 1.4f);
+        shockwave(p.getLocation(), 3.0, 6, ASH_GREY, VOID_DARK, Particle.SMOKE);
+        privateSound(p, Sound.ENTITY_WITHER_HURT, 0.7f, 0.7f);
+        privateSoundLater(p, 5, Sound.BLOCK_RESPAWN_ANCHOR_DEPLETE, 0.8f, 0.7f);
+    }
+
+    void assigned(Player p, String anomaly) {
+        Color a = themePrimary(anomaly);
+        Color b = themeSecondary(anomaly);
+        Location body = p.getLocation().add(0, 1, 0);
+        helix(p, 20, 1.1, 2.2, a, b, themeParticle(anomaly));
+        shockwave(p.getLocation(), 4.5, 8, a, b, themeParticle(anomaly));
+        sphere(body, 1.5, 55, a, b, 1.3f);
+
+        if ("VOID".equals(anomaly)) {
+            privateSound(p, Sound.ENTITY_ENDERMAN_TELEPORT, 0.9f, 0.6f);
+            privateSound(p, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 0.8f, 0.7f);
+            privateSoundLater(p, 8, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.3f, 1.6f);
+        } else if ("AIR".equals(anomaly)) {
+            privateSound(p, Sound.ENTITY_PHANTOM_FLAP, 1f, 0.8f);
+            privateSound(p, Sound.BLOCK_BEACON_ACTIVATE, 0.7f, 1.6f);
+            privateSoundLater(p, 8, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.9f, 1.2f);
+        } else {
+            privateSound(p, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.7f, 1.4f);
+            privateSound(p, Sound.BLOCK_BEACON_ACTIVATE, 0.7f, 1.8f);
+            privateSoundLater(p, 8, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.35f, 1.5f);
+        }
+        privateSoundLater(p, 12, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.0f);
+        privateSoundLater(p, 16, Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.2f);
+    }
+
+    void rollTick(Player p, String shown, int frame) {
+        Color a = themePrimary(shown);
+        Color b = themeSecondary(shown);
+        Location body = p.getLocation().add(0, 1, 0);
+        ring(p.getLocation(), 0.9 + frame * 0.07, 22, 0.15 + frame * 0.2, frame * 0.6, a, b, 1.2f);
+        puff(themeParticle(shown), body, 14, 0.45, 0.65, 0.45, 0.05);
+        privateSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.45f, 1.0f + frame * 0.12f);
+        privateSound(p, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.35f, 1.0f + frame * 0.1f);
+    }
+
+    void rerollStart(Player p) {
+        Location body = p.getLocation().add(0, 1, 0);
+        puff(Particle.PORTAL, body, 90, 0.8, 1.0, 0.8, 0.12);
+        shockwave(p.getLocation(), 4.0, 7, VOID_LIGHT, VOID_DARK, Particle.REVERSE_PORTAL);
+        privateSound(p, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1f, 0.7f);
+        privateSoundLater(p, 10, Sound.BLOCK_BEACON_AMBIENT, 0.8f, 0.6f);
+        privateSoundLater(p, 22, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 0.8f, 1.0f);
+    }
+
+    void rerollPoint(Location at, int index) {
+        puff(Particle.PORTAL, at, 2, 0.04, 0.05, 0.04, 0.01);
+        blend(at, 1, 0.02, 0.03, 0.02, VOID_LIGHT, VOID_DARK, 1.2f);
+        if (index % 3 == 0) puff(Particle.DRAGON_BREATH, at, 1, 0.02, 0.03, 0.02, 0.005);
+    }
+
+    void rerollFinish(Player p) {
+        Location body = p.getLocation().add(0, 1, 0);
+        puff(Particle.WITCH, body, 55, 0.7, 0.8, 0.7, 0.08);
+        sphere(body, 1.8, 60, VOID_LIGHT, VOID_DARK, 1.3f);
+        shockwave(p.getLocation(), 5.0, 8, VOID_LIGHT, VOID_DARK, Particle.REVERSE_PORTAL);
+    }
+
+    void craftSuccess(Player p) {
+        Location body = p.getLocation().add(0, 1, 0);
+        puff(Particle.END_ROD, body, 25, 0.5, 0.7, 0.5, 0.05);
+        sphere(body, 1.2, 35, GOLD, VOLT_WHITE, 1.2f);
+        privateSound(p, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9f, 1.2f);
+        privateSoundLater(p, 3, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9f, 1.5f);
+        privateSoundLater(p, 6, Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.4f);
+    }
+
+    void purchase(Player p) {
+        Location body = p.getLocation().add(0, 1, 0);
+        puff(Particle.WITCH, body, 20, 0.4, 0.5, 0.4, 0.05);
+        dust(body, 25, 0.5, 0.6, 0.5, GOLD, 1.1f);
+        privateSound(p, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.3f);
+        privateSoundLater(p, 3, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.6f);
+    }
+
+    void traderAmbient(Location center) {
+        puff(Particle.PORTAL, center, 4, 0.45, 0.6, 0.45, 0.02);
+        blend(center, 2, 0.4, 0.55, 0.4, VOID_LIGHT, VOID_DARK, 1.0f);
+        if (rnd() < 0.35) puff(Particle.END_ROD, center.clone().add(0, 0.6, 0), 1, 0.3, 0.3, 0.3, 0.01);
+    }
+
+    // ------------------------------------------------------------------
+    // Void
+    // ------------------------------------------------------------------
+
+    void voidCollapse(final Location center) {
+        if (!ok(center)) return;
+        Location ground = center.clone().add(0, -0.85, 0);
+        // Black hole core
+        dust(center, 90, 0.8, 0.85, 0.8, VOID_MID, 1.5f);
+        dust(center, 90, 0.8, 0.85, 0.8, VOID_DARK, 1.4f);
+        puff(Particle.SMOKE, center, 40, 0.5, 0.6, 0.5, 0.05);
+        puff(Particle.REVERSE_PORTAL, center, 70, 0.7, 0.8, 0.7, 0.2);
+        sphere(center, 1.8, 70, VOID_LIGHT, VOID_DARK, 1.4f);
+        shockwave(ground, 5.0, 8, VOID_LIGHT, VOID_DARK, Particle.SMOKE);
+        sound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.35f, 1.4f);
+        sound(center, Sound.BLOCK_RESPAWN_ANCHOR_DEPLETE, 0.8f, 0.6f);
+        // Rising void vortex
+        if (!particlesOn() || !plugin.isEnabled()) return;
+        final Location c = center.clone();
+        start(new BukkitRunnable() {
+            int t = 0;
+
+            @Override
+            public void run() {
+                t++;
+                double r = Math.max(0.2, 1.8 - t * 0.14);
+                for (int strand = 0; strand < 3; strand++) {
+                    double a = t * 0.7 + strand * (Math.PI * 2.0 / 3.0);
+                    Location at = c.clone().add(Math.cos(a) * r, -0.8 + t * 0.2, Math.sin(a) * r);
+                    blend(at, 2, 0.03, 0.03, 0.03, VOID_LIGHT, VOID_DARK, 1.3f);
+                    puff(Particle.REVERSE_PORTAL, at, 1, 0.02, 0.02, 0.02, 0.0);
+                }
+                if (t >= 12) cancel();
+            }
+        }, 1L);
+    }
+
+    void voidStepOut(final Location old) {
+        if (!ok(old)) return;
+        final Location c = old.clone().add(0, 0.9, 0);
+        puff(Particle.REVERSE_PORTAL, c, 60, 0.5, 1.0, 0.5, 0.1);
+        dust(c, 40, 0.5, 0.9, 0.5, VOID_DARK, 1.5f);
+        if (!particlesOn() || !plugin.isEnabled()) return;
+        start(new BukkitRunnable() {
+            int t = 0;
+
+            @Override
+            public void run() {
+                t++;
+                double r = Math.max(0.2, 1.5 - t * 0.28);
+                ring(old, r, 16, 0.1 + t * 0.3, t * 0.8, VOID_LIGHT, VOID_DARK, 1.2f);
+                if (t >= 5) cancel();
+            }
+        }, 1L);
+    }
+
+    void voidStepIn(Location dest) {
+        if (!ok(dest)) return;
+        Location c = dest.clone().add(0, 0.9, 0);
+        puff(Particle.PORTAL, c, 70, 0.5, 1.0, 0.5, 0.1);
+        sphere(c, 1.4, 45, VOID_LIGHT, VOID_DARK, 1.3f);
+        shockwave(dest, 3.5, 6, VOID_LIGHT, VOID_DARK, Particle.REVERSE_PORTAL);
+    }
+
+    void voidStepTrail(Location from, Location to) {
+        if (!particlesOn() || !ok(from) || !ok(to) || !from.getWorld().equals(to.getWorld())) return;
+        Vector span = to.toVector().subtract(from.toVector());
+        double length = span.length();
+        if (length < 0.5 || length > 64.0) return;
+        Vector dir = span.clone().multiply(1.0 / length);
+        for (double d = 0.0; d <= length; d += 0.45) {
+            Location at = from.clone().add(dir.clone().multiply(d)).add(0, 0.95, 0);
+            blend(at, 1, 0.12, 0.2, 0.12, VOID_LIGHT, VOID_DARK, 1.2f);
+            if (rnd() < 0.35) puff(Particle.REVERSE_PORTAL, at, 1, 0.1, 0.15, 0.1, 0.02);
+        }
+    }
+
+    void domainStart(Location origin, int radius) {
+        if (!ok(origin)) return;
+        shockwave(origin, radius + 1.0, 12, VOID_LIGHT, VOID_DARK, Particle.REVERSE_PORTAL);
+        puff(Particle.PORTAL, origin.clone().add(0, 2, 0), 180, 3.5, 2.5, 3.5, 0.12);
+        sphere(origin.clone().add(0, 2, 0), 3.5, 60, VOID_LIGHT, VOID_DARK, 1.5f);
+        sound(origin, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.6f, 0.6f);
+        sound(origin, Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.5f, 0.6f);
+    }
+
+    void domainLayer(World world, int minX, int maxX, int minZ, int maxZ, int y) {
+        if (!particlesOn() || world == null) return;
+        for (int x = minX; x <= maxX; x += 2) {
+            domainWallPoint(world, x + 0.5, y + 0.5, minZ + 0.5);
+            domainWallPoint(world, x + 0.5, y + 0.5, maxZ + 0.5);
+        }
+        for (int z = minZ; z <= maxZ; z += 2) {
+            domainWallPoint(world, minX + 0.5, y + 0.5, z + 0.5);
+            domainWallPoint(world, maxX + 0.5, y + 0.5, z + 0.5);
+        }
+    }
+
+    private void domainWallPoint(World world, double x, double y, double z) {
+        Location at = new Location(world, x, y, z);
+        blend(at, 1, 0.25, 0.25, 0.25, VOID_LIGHT, VOID_DARK, 1.4f);
+        if (rnd() < 0.25) puff(Particle.REVERSE_PORTAL, at, 1, 0.2, 0.2, 0.2, 0.02);
+    }
+
+    void domainSeal(Location center) {
+        if (!ok(center)) return;
+        sphere(center.clone().add(0, 3, 0), 4.5, 90, VOID_LIGHT, VOID_DARK, 1.6f);
+        puff(Particle.SMOKE, center.clone().add(0, 3, 0), 80, 3.0, 3.0, 3.0, 0.03);
+        shockwave(center, 8.0, 10, VOID_LIGHT, VOID_DARK, Particle.SMOKE);
+        sound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.8f, 0.5f);
+        sound(center, Sound.BLOCK_END_PORTAL_SPAWN, 0.5f, 0.8f);
+    }
+
+    /** Instant effect only (used while the domain is being restored, possibly during shutdown). */
+    void voidDissipate(Location at) {
+        puff(Particle.REVERSE_PORTAL, at, 30, 0.4, 0.7, 0.4, 0.06);
+        dust(at, 25, 0.45, 0.7, 0.45, VOID_MID, 1.3f);
+        puff(Particle.SMOKE, at, 12, 0.4, 0.6, 0.4, 0.02);
+    }
+
+    void voidKillHeal(Location at) {
+        puff(Particle.REVERSE_PORTAL, at, 30, 0.4, 0.6, 0.4, 0.05);
+        sphere(at, 1.4, 30, VOID_LIGHT, VOID_DARK, 1.2f);
+        puff(Particle.HEART, at.clone().add(0, 0.8, 0), 4, 0.4, 0.3, 0.4, 0.0);
+    }
+
+    void darkMatter(Location at) {
+        puff(Particle.REVERSE_PORTAL, at, 22, 0.35, 0.5, 0.35, 0.05);
+        dust(at.clone().add(0, 1, 0), 18, 0.35, 0.5, 0.35, VOID_MID, 1.3f);
+        dust(at.clone().add(0, 1, 0), 12, 0.3, 0.45, 0.3, VOID_DARK, 1.2f);
+    }
+
+    // ------------------------------------------------------------------
+    // Air
+    // ------------------------------------------------------------------
+
+    void airJump(Location at) {
+        if (!ok(at)) return;
+        puff(Particle.CLOUD, at, 22, 0.4, 0.2, 0.4, 0.05);
+        outwardRing(Particle.CLOUD, at.clone().add(0, 0.1, 0), 16, 0.18);
+        ring(at, 0.9, 16, 0.1, 0.0, AIR_WHITE, AIR_SKY, 1.2f);
+        puff(Particle.SWEEP_ATTACK, at.clone().add(0, 0.2, 0), 1, 0, 0, 0, 0);
+        sound(at, Sound.ENTITY_BAT_TAKEOFF, 0.6f, 1.5f);
+    }
+
+    void airDashStart(Location at) {
+        if (!ok(at)) return;
+        Location c = at.clone().add(0, 0.9, 0);
+        puff(Particle.CLOUD, c, 25, 0.4, 0.5, 0.4, 0.08);
+        ring(at, 1.1, 18, 0.9, 0.0, AIR_WHITE, AIR_SKY, 1.2f);
+        puff(Particle.SWEEP_ATTACK, c, 2, 0.3, 0.3, 0.3, 0);
+        sound(at, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.7f, 1.6f);
+    }
+
+    void airDashTrail(Location current, int tick) {
+        if (!ok(current)) return;
+        Location c = current.clone().add(0, 0.9, 0);
+        blend(c, 6, 0.3, 0.35, 0.3, AIR_WHITE, AIR_SKY, 1.3f);
+        puff(Particle.CLOUD, c, 6, 0.25, 0.3, 0.25, 0.02);
+        puff(Particle.WHITE_ASH, c, 5, 0.2, 0.25, 0.2, 0.01);
+        for (int strand = 0; strand < 2; strand++) {
+            double a = tick * 1.2 + strand * Math.PI;
+            Location at = c.clone().add(Math.cos(a) * 0.7, Math.sin(a) * 0.5, Math.sin(a) * 0.7);
+            blend(at, 1, 0, 0, 0, AIR_TEAL, AIR_WHITE, 1.1f);
+        }
+    }
+
+    void galeBurst(Location center, double radius) {
+        if (!ok(center)) return;
+        Location ground = center.clone().add(0, -0.8, 0);
+        puff(Particle.CLOUD, center, 45, radius / 2.4, 0.7, radius / 2.4, 0.07);
+        puff(Particle.SWEEP_ATTACK, center, 8, radius / 2.5, 0.45, radius / 2.5, 0);
+        shockwave(ground, radius, 7, AIR_WHITE, AIR_SKY, Particle.CLOUD);
+        shockwave(center, radius * 0.7, 5, AIR_TEAL, AIR_WHITE, null);
+        sphere(center, radius * 0.45, 40, AIR_WHITE, AIR_SKY, 1.3f);
+        sound(center, Sound.ENTITY_ENDER_DRAGON_FLAP, 0.7f, 1.3f);
+    }
+
+    void tempestLaunch(Location at) {
+        if (!ok(at)) return;
+        puff(Particle.CLOUD, at, 35, 0.5, 0.2, 0.5, 0.12);
+        outwardRing(Particle.CLOUD, at.clone().add(0, 0.1, 0), 20, 0.22);
+        shockwave(at, 3.5, 5, AIR_WHITE, AIR_SKY, null);
+        sound(at, Sound.ENTITY_BAT_TAKEOFF, 0.8f, 0.7f);
+    }
+
+    void tempestTrail(Location at, int tick) {
+        if (!ok(at)) return;
+        puff(Particle.CLOUD, at, 10, 0.22, 0.25, 0.22, 0.02);
+        puff(Particle.WHITE_ASH, at, 6, 0.16, 0.2, 0.16, 0.01);
+        for (int strand = 0; strand < 3; strand++) {
+            double a = tick * 0.9 + strand * (Math.PI * 2.0 / 3.0);
+            Location p = at.clone().add(Math.cos(a) * 0.8, 0.6 + Math.sin(tick * 0.5 + strand) * 0.3, Math.sin(a) * 0.8);
+            blend(p, 1, 0, 0, 0, AIR_WHITE, AIR_SKY, 1.3f);
+        }
+    }
+
+    void tempestImpact(final Location center, final double radius) {
+        if (!ok(center)) return;
+        puff(Particle.CLOUD, center, 80, radius / 2.2, 0.6, radius / 2.2, 0.09);
+        puff(Particle.SWEEP_ATTACK, center, 12, radius / 2.2, 0.4, radius / 2.2, 0);
+        puff(Particle.EXPLOSION_EMITTER, center, 1, 0, 0, 0, 0);
+        puff(Particle.SONIC_BOOM, center.clone().add(0, 0.5, 0), 1, 0, 0, 0, 0);
+        puff(Particle.WHITE_ASH, center, 60, radius / 2.5, 0.5, radius / 2.5, 0.12);
+        outwardRing(Particle.CLOUD, center.clone().add(0, 0.2, 0), 36, 0.35);
+        shockwave(center, radius, 8, AIR_WHITE, AIR_SKY, Particle.CLOUD);
+        sphere(center.clone().add(0, 0.8, 0), radius * 0.4, 50, AIR_WHITE, AIR_TEAL, 1.5f);
+        sound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.45f, 1.5f);
+        if (!particlesOn() || !plugin.isEnabled()) return;
+        // Second, slower shockwave plus a rising column of wind.
+        start(new BukkitRunnable() {
+            int t = 0;
+
+            @Override
+            public void run() {
+                t++;
+                if (t == 3) shockwave(center, radius * 0.8, 6, AIR_TEAL, AIR_WHITE, null);
+                for (int strand = 0; strand < 2; strand++) {
+                    double a = t * 0.8 + strand * Math.PI;
+                    Location at = center.clone().add(Math.cos(a) * 1.0, t * 0.35, Math.sin(a) * 1.0);
+                    blend(at, 2, 0.05, 0.05, 0.05, AIR_WHITE, AIR_SKY, 1.4f);
+                }
+                if (t >= 10) cancel();
+            }
+        }, 1L);
+    }
+
+    void airLandingBurst(Location center, double radius) {
+        if (!ok(center)) return;
+        puff(Particle.CLOUD, center, 40, radius / 2.2, 0.3, radius / 2.2, 0.06);
+        puff(Particle.SWEEP_ATTACK, center, 5, radius / 2.5, 0.2, radius / 2.5, 0);
+        outwardRing(Particle.CLOUD, center.clone().add(0, 0.15, 0), 24, 0.25);
+        shockwave(center, radius, 5, AIR_WHITE, AIR_SKY, null);
+    }
+
+    void airDeflect(Location at) {
+        sphere(at.clone().add(0, 1, 0), 0.9, 14, AIR_WHITE, AIR_SKY, 1.0f);
+        puff(Particle.CLOUD, at.clone().add(0, 1, 0), 5, 0.25, 0.3, 0.25, 0.01);
+    }
+
+    // ------------------------------------------------------------------
+    // Voltage
+    // ------------------------------------------------------------------
+
+    void voltageAura(Location body, int stacks) {
+        if (!ok(body)) return;
+        puff(Particle.ELECTRIC_SPARK, body, 2 + stacks, 0.2, 0.35, 0.2, 0.01);
+        int points = 3 + stacks;
+        double offset = rnd() * Math.PI * 2.0;
+        for (int i = 0; i < points; i++) {
+            double a = offset + Math.PI * 2.0 * i / points;
+            Location at = body.clone().add(Math.cos(a) * 0.65, rnd(0.6), Math.sin(a) * 0.65);
+            blend(at, 1, 0, 0, 0, VOLT_BLUE, VOLT_WHITE, 1.0f);
+        }
+    }
+
+    void comboHit(Location body) {
+        puff(Particle.ELECTRIC_SPARK, body, 10, 0.25, 0.35, 0.25, 0.04);
+        dust(body, 8, 0.25, 0.35, 0.25, VOLT_YELLOW, 0.9f);
+    }
+
+    void fizzle(Location body) {
+        puff(Particle.ELECTRIC_SPARK, body, 14, 0.35, 0.45, 0.35, 0.05);
+        puff(Particle.SMOKE, body, 6, 0.25, 0.35, 0.25, 0.01);
+    }
+
+    void arcShield(Location body) {
+        if (!ok(body)) return;
+        sphere(body, 1.15, 55, VOLT_BLUE, VOLT_WHITE, 1.1f);
+        puff(Particle.ELECTRIC_SPARK, body, 28, 0.55, 0.6, 0.55, 0.08);
+        ring(body, 1.1, 24, 0.0, 0.0, VOLT_YELLOW, VOLT_WHITE, 1.1f);
+        sound(body, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.35f, 1.8f);
+    }
+
+    void overload(Location at) {
+        if (!ok(at)) return;
+        Location body = at.clone().add(0, 1, 0);
+        puff(Particle.ELECTRIC_SPARK, body, 35, 0.5, 0.6, 0.5, 0.1);
+        dust(body, 25, 0.5, 0.6, 0.5, VOLT_YELLOW, 1.2f);
+        dust(body, 20, 0.5, 0.6, 0.5, VOLT_WHITE, 1.0f);
+        shockwave(at, 2.5, 4, VOLT_YELLOW, VOLT_WHITE, null);
+        sound(at, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.4f, 1.6f);
+    }
+
+    void dashStart(Location at, boolean overcharged) {
+        if (!ok(at)) return;
+        Location c = at.clone().add(0, 0.9, 0);
+        puff(Particle.ELECTRIC_SPARK, c, overcharged ? 60 : 40, 0.5, 0.7, 0.5, 0.15);
+        ring(at, 1.2, 20, 0.9, 0.0, VOLT_BLUE, overcharged ? VOLT_YELLOW : VOLT_WHITE, 1.3f);
+        shockwave(at, 3.0, 4, VOLT_BLUE, VOLT_WHITE, null);
+        sound(at, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.3f, overcharged ? 1.5f : 1.9f);
+    }
+
+    void dashTrail(Location current, boolean overcharged) {
+        if (!ok(current)) return;
+        Location c = current.clone().add(0, 0.9, 0);
+        Color accent = overcharged ? VOLT_YELLOW : VOLT_WHITE;
+        for (int i = 0; i < 7; i++) {
+            Location at = c.clone().add(rnd(0.5), rnd(0.6), rnd(0.5));
+            blend(at, 1, 0, 0, 0, VOLT_BLUE, accent, 1.2f);
+        }
+        puff(Particle.ELECTRIC_SPARK, c, overcharged ? 26 : 18, 0.45, 0.55, 0.45, 0.1);
+        if (rnd() < 0.5) {
+            // A short crackling arc branching off the dash.
+            Location a = c.clone().add(rnd(0.3), rnd(0.4), rnd(0.3));
+            Vector branch = new Vector(rnd(1.0), rnd(1.0), rnd(1.0));
+            if (branch.lengthSquared() > 0.0001) {
+                branch.normalize();
+                for (double d = 0.0; d < 1.4; d += 0.25) {
+                    Location at = a.clone().add(branch.clone().multiply(d)).add(rnd(0.08), rnd(0.08), rnd(0.08));
+                    dust(at, 1, 0, 0, 0, VOLT_WHITE, 0.8f);
+                }
+            }
+        }
+    }
+
+    /** Lighter version for rapid barrages such as Godstrike. */
+    void strikeImpactLite(Location ground) {
+        if (!ok(ground)) return;
+        skyBolt(ground);
+        Location lift = ground.clone().add(0, 0.2, 0);
+        puff(Particle.ELECTRIC_SPARK, lift, 40, 0.7, 0.5, 0.7, 0.12);
+        dust(lift, 12, 0.6, 0.4, 0.6, VOLT_BLUE, 1.3f);
+        outwardRing(Particle.ELECTRIC_SPARK, lift, 12, 0.25);
+        sound(ground, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.35f, 1.4f);
+    }
+
+    void strikeImpact(Location ground, double radius) {
+        if (!ok(ground)) return;
+        skyBolt(ground);
+        Location lift = ground.clone().add(0, 0.2, 0);
+        puff(Particle.ELECTRIC_SPARK, lift, 70, 0.8, 0.6, 0.8, 0.15);
+        dust(lift, 25, 0.8, 0.5, 0.8, VOLT_BLUE, 1.4f);
+        dust(lift, 18, 0.6, 0.4, 0.6, VOLT_WHITE, 1.1f);
+        puff(Particle.END_ROD, lift, 10, 0.4, 0.4, 0.4, 0.15);
+        outwardRing(Particle.ELECTRIC_SPARK, lift, 24, 0.3);
+        shockwave(ground, Math.max(2.0, radius), 6, VOLT_BLUE, VOLT_WHITE, null);
+        sound(ground, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.7f, 1.3f);
+    }
+
+    void thunderstormCloud(Location center, double radius) {
+        if (!particlesOn() || !ok(center)) return;
+        Location cloud = center.clone().add(0, 9.0, 0);
+        for (int i = 0; i < 70; i++) {
+            double a = rnd() * Math.PI * 2.0;
+            double r = Math.sqrt(rnd()) * radius;
+            Location at = cloud.clone().add(Math.cos(a) * r, rnd(0.8), Math.sin(a) * r);
+            dust(at, 1, 0.1, 0.1, 0.1, STORM_GREY, 2.6f);
+            if (rnd() < 0.15) puff(Particle.ELECTRIC_SPARK, at, 2, 0.3, 0.3, 0.3, 0.05);
+        }
+        shockwave(center, radius, 8, VOLT_BLUE, VOLT_WHITE, null);
+        sound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.5f, 0.7f);
+    }
+
+    void godstrikeCharge(final Location center, final double radius) {
+        if (!ok(center)) return;
+        puff(Particle.ELECTRIC_SPARK, center.clone().add(0, 1, 0), 120, 1.5, 1.5, 1.5, 0.2);
+        sphere(center.clone().add(0, 1.2, 0), 2.2, 80, VOLT_YELLOW, VOLT_WHITE, 1.5f);
+        sound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1f, 0.6f);
+        sound(center, Sound.BLOCK_BEACON_ACTIVATE, 1f, 1.8f);
+        if (!particlesOn() || !plugin.isEnabled()) return;
+        start(new BukkitRunnable() {
+            int t = 0;
+
+            @Override
+            public void run() {
+                t++;
+                if (t % 8 == 1) shockwave(center, radius, 8, VOLT_BLUE, VOLT_WHITE, Particle.ELECTRIC_SPARK);
+                for (int strand = 0; strand < 3; strand++) {
+                    double a = t * 0.6 + strand * (Math.PI * 2.0 / 3.0);
+                    Location at = center.clone().add(Math.cos(a) * 1.4, t * 0.25, Math.sin(a) * 1.4);
+                    blend(at, 2, 0.05, 0.05, 0.05, VOLT_YELLOW, VOLT_WHITE, 1.4f);
+                }
+                if (t >= 16) cancel();
+            }
+        }, 1L);
+    }
+}
