@@ -633,8 +633,6 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case 12 -> purchaseTraderItem(player, "FRAGMENT");
             case 14 -> purchaseTraderItem(player, "CRYSTAL");
             case 16 -> purchaseTraderItem(player, "CORE");
-            case 21 -> purchaseTraderItem(player, "UPGRADER_2");
-            case 23 -> purchaseTraderItem(player, "UPGRADER_3");
             default -> { }
         }
     }
