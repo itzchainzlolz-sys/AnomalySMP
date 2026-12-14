@@ -208,7 +208,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         PlayerData d = profile(e.getPlayer().getUniqueId());
         updateVoidAttributes(e.getPlayer());
         if (d.pendingReroll) finishReroll(e.getPlayer());
-        if (d.anomaly.isBlank()) e.getPlayer().sendMessage(msg("&7You do not have an Anomaly yet. Ask an administrator to roll one."));
+        if (d.anomaly.isBlank() && !d.pendingReroll) startRollAnimation(e.getPlayer());
     }
 
     @EventHandler public void onQuit(PlayerQuitEvent e) { if (profile(e.getPlayer().getUniqueId()).pendingReroll) finishReroll(e.getPlayer()); rollingPlayers.remove(e.getPlayer().getUniqueId()); saveAll(); }
@@ -678,7 +678,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args) {
-        if(args.length==0){tell(sender,"&d/anomaly roll, cast <ability>, equip <slot> <ability>, castslot <slot>, trust <player>, abilities, give, setstage, upgrader, rerolltoken, reset, trader");return true;}
+        if(args.length==0){tell(sender,"&d/anomaly roll, cast <ability>, equip <slot> <ability>, castslot <slot>, trust <player>, abilities, give, setstage, upgrader, rerolltoken, cooldown, reset, ability, trader, reload");return true;}
         String sub=args[0].toLowerCase(Locale.ROOT);
         if(sub.equals("trust")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}trustCommand(p,args);return true;}
         if(sub.equals("cast")){if(!(sender instanceof Player p)||args.length<2){tell(sender,"&cUsage: /anomaly cast <ability>");return true;}cast(p,args[1]);return true;}
@@ -726,7 +726,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     @Override public List<String> onTabComplete(CommandSender s,Command c,String a,String[] args) {
-        if(args.length==1)return List.of("roll","rollall","cast","castslot","equip","abilities","trust","give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem","trader","reload").stream().filter(x->x.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
+        if(args.length==1)return List.of("roll","rollall","cast","castslot","equip","abilities","trust","give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem","ability","trader","reload").stream().filter(x->x.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
         if(args.length==2&&args[0].equalsIgnoreCase("cast"))return List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike");
         if(args.length==2&&args[0].equalsIgnoreCase("trader"))return List.of("spawn","remove","respawn");
         if(args.length==3&&args[0].equalsIgnoreCase("equip"))return List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike");
