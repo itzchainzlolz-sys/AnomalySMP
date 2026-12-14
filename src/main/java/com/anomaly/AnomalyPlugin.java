@@ -624,13 +624,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     for(Player t:targetsAt(p,c,r)){Vector outward=t.getLocation().toVector().subtract(c.toVector());if(outward.lengthSquared()>0.0001)t.setVelocity(outward.normalize().multiply(blastKnockback).setY(.45));damage(p,t,dmg);}
                     spawnParticle(Particle.EXPLOSION,c,18,1,1,1,.08);spawnParticle(Particle.PORTAL,c,80,1.2,1,1.2,.1);
                     playSound(c,Sound.ENTITY_GENERIC_EXPLODE,1.0f,.7f);
-                },10L);
+                },Math.max(1,getConfig().getLong("settings.abilities.void.singularity-burst.blast-delay-ticks",10)));
                 playSound(c,Sound.ENTITY_WITHER_SHOOT,1,.65f); }
             case "black-hole" -> { if(!ready(p,d,a,getConfig().getInt("settings.abilities.void.black-hole.cooldown",60)))return;
                 Location center=p.getTargetBlockExact(18)==null?p.getLocation().add(p.getLocation().getDirection().multiply(6)):p.getTargetBlockExact(18).getLocation().add(.5,1,.5);
                 int duration=Math.max(1,getConfig().getInt("settings.abilities.void.black-hole.duration-seconds",5));
                 double radius=getConfig().getDouble("settings.abilities.void.black-hole.radius",8), dmg=getConfig().getDouble("settings.abilities.void.black-hole.damage-per-second",1), pullStrength=getConfig().getDouble("settings.abilities.void.black-hole.pull-strength",.25);
-                new org.bukkit.scheduler.BukkitRunnable(){int tick=0; public void run(){if(!p.isOnline()||tick++>=duration*4){cancel();return;}
+                new org.bukkit.scheduler.BukkitRunnable(){int tick=0; public void run(){if(!p.isOnline()||!p.getWorld().equals(center.getWorld())||tick++>=duration*4){cancel();return;}
                     spawnParticle(Particle.PORTAL,center,35,1,1,1,.02);
                     for(Player t:targetsAt(p,center,radius)){Vector delta=center.toVector().subtract(t.getLocation().toVector());if(delta.lengthSquared()>0.0001)t.setVelocity(delta.normalize().multiply(pullStrength));if(tick%4==0)damage(p,t,dmg);}
                 }}.runTaskTimer(this,0L,5L); playSound(center,Sound.BLOCK_RESPAWN_ANCHOR_CHARGE,1,.5f); }
