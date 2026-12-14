@@ -87,7 +87,7 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
 | Anomaly | Stage 1 — Slot 1 | Stage 2 — Slot 2 | Stage 3 — Slot 3 |
 |---|---|---|---|
 | **VOID** | Void Collapse | Void Step | Void Domain |
-| **VOLTAGE** | Lightning Strike | Flash Dash (Stage 2) | Godstrike (Stage 3) |
+| **VOLTAGE** | Lightning Strike | Flash Dash (Stage 2) → Thunder Dash (Stage 3) | Godstrike (Stage 3) |
 | **AIR** | Air Dash | Gale Burst | Tempest Slam |
 | **PYRO** | Flame Burst | Magma Eruption | Meteor Crash |
 | **FROST** | Rimebrand | Crystal Arsenal | Glacial Cataclysm |
@@ -98,9 +98,9 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
 ### Ability behavior
 
 - **VOID**
-  - **Void Collapse:** Locks onto the player you are looking at, deals heavy damage, and knocks them back.
+  - **Void Collapse:** Locks onto the player you are looking at, deals heavy damage to them and nearby enemies in its configured radius, and knocks the target back.
   - **Void Step:** Teleports to a safe, clear position within its range and releases a damaging pulse at the destination.
-  - **Void Domain:** Builds a temporary black-concrete arena around the caster. Players still inside when it seals are trapped for 20 seconds and take seal damage. Original boundary blocks are restored when the domain ends or the plugin shuts down.
+  - **Void Domain:** Builds a temporary black-concrete arena around the caster. Players still inside when it seals are trapped for 20 seconds and take seal damage. It refuses unloaded chunks and tile-entity blocks; original blocks are restored when the domain ends, its caster leaves/dies, or the plugin shuts down. A recovery snapshot restores blocks after a server crash.
 - **VOLTAGE**
   - **Lightning Strike:** Stage 1 stores one shot, Stage 2 stores two, and Stage 3 stores three. Each click fires exactly one bolt; the cooldown starts after the last shot.
   - **Flash Dash:** A fast forward dash that damages each player it hits once.
@@ -153,7 +153,7 @@ At Stage 3, VOLTAGE's main-hand right-click defaults to **Thunder Dash**. VOLTAG
   - Stage 2: Reduced projectile damage; a sufficiently high landing triggers a landing burst.
   - Stage 3: Knockback resistance.
 - **PYRO**
-  - Stage 1: Fire and lava damage immunity.
+  - Stage 1: Fire, lava, hot-floor, and campfire damage immunity.
   - Stage 2: Increased Anomaly ability damage.
   - Stage 3: Chance for direct attacks to ignite the target.
 - **FROST**
@@ -172,11 +172,11 @@ At Stage 3, VOLTAGE's main-hand right-click defaults to **Thunder Dash**. VOLTAG
 - Deaths use a separate regression counter; kills reduce that counter.
 - Stage passives stack as players evolve. Abilities above the current stage are unavailable.
 - Ability cooldowns, lightning-shot progress, slot assignments, progression, trust alliances, pending trust requests, and pending rerolls are saved.
-- Player data and trust/Trader state are written using temporary files and atomic replacement where the filesystem supports it.
+- Player data, trust/Trader state, and Void Domain recovery snapshots are written using temporary files and atomic replacement where the filesystem supports it.
 
 ## Trader and crafting
 
-The protected Anomaly Trader is spawned with `/anomaly trader spawn`. Its saved location is restored across restarts. The Trader GUI offers Reroll Tokens, Anomaly Fragments, Void Crystals, and Ancient Cores. Upgraders are crafted or earned through kills.
+The protected Anomaly Trader is spawned with `/anomaly trader spawn`. Its saved location is restored across restarts. The Trader GUI offers Reroll Tokens, Anomaly Fragments, Void Crystals, and Ancient Cores. Upgraders are crafted from Trader materials; kill thresholds also evolve players automatically.
 
 Custom materials and Anomaly items are identified by PersistentDataContainer data, not by display name. Stage 2 and Stage 3 Upgraders use the custom crafting recipes configured in `config.yml`.
 
