@@ -157,15 +157,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         var speed = p.getAttribute(Attribute.MOVEMENT_SPEED);
         var resistance = p.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
         if (speed == null || resistance == null) return;
-        NamespacedKey speedKey = new NamespacedKey(this, "void_speed");
+        NamespacedKey oldVoidSpeedKey = new NamespacedKey(this, "void_speed");
         NamespacedKey resistKey = new NamespacedKey(this, "void_knockback_resistance");
-        speed.getModifiers().stream().filter(m -> speedKey.equals(m.getKey())).toList().forEach(speed::removeModifier);
+        speed.getModifiers().stream().filter(m -> oldVoidSpeedKey.equals(m.getKey())).toList().forEach(speed::removeModifier);
         resistance.getModifiers().stream().filter(m -> resistKey.equals(m.getKey())).toList().forEach(resistance::removeModifier);
         PlayerData d = profile(p.getUniqueId());
         if (d.anomaly.equals("VOID") && d.stage >= 1) {
-            double speedBonus = Math.max(0, getConfig().getDouble("void.movement-speed-bonus", .02));
             double knockback = Math.max(0, Math.min(1, getConfig().getDouble("void.knockback-resistance", .15)));
-            if (speedBonus > 0) speed.addModifier(new AttributeModifier(speedKey, speedBonus, AttributeModifier.Operation.ADD_NUMBER));
             if (knockback > 0) resistance.addModifier(new AttributeModifier(resistKey, knockback, AttributeModifier.Operation.ADD_NUMBER));
         }
         NamespacedKey voltageKey = new NamespacedKey(this, "voltage_combo_speed");
