@@ -137,7 +137,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private PlayerData profile(UUID id) { return data.computeIfAbsent(id, k -> new PlayerData()); }
     private int requiredStage(String ability) {
         return switch (ability) {
-            case "void-collapse", "lightning-strike" -> 1;
+            case "void-collapse", "lightning-strike", "flame-burst" -> 1;
+            case "magma-eruption" -> 2;
+            case "meteor-crash" -> 3;
             case "void-step", "lightning-strike-plus", "flash-dash" -> 2;
             case "void-domain", "thunderstorm", "thunder-dash", "godstrike" -> 3;
             case "air-dash" -> 1;
@@ -241,7 +243,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private boolean isAnomalyItem(org.bukkit.inventory.ItemStack item) {
         if (item == null || !item.hasItemMeta()) return false;
         String kind = item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
-        return kind != null && Set.of("ANOMALY_VOID", "ANOMALY_VOLTAGE", "ANOMALY_AIR").contains(kind);
+        return kind != null && Set.of("ANOMALY_VOID", "ANOMALY_VOLTAGE", "ANOMALY_AIR", "ANOMALY_PYRO").contains(kind);
     }
 
     private boolean isHoldingMatchingAnomaly(Player player, EquipmentSlot hand) {
@@ -266,9 +268,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private String randomAnomaly(String avoid) {
         List<String> available = getConfig().getStringList("settings.available-anomalies");
-        if (available.isEmpty()) available = List.of("VOID", "VOLTAGE");
+        if (available.isEmpty()) available = List.of("VOID", "VOLTAGE", "AIR", "PYRO");
         List<String> choices = available.stream().map(v -> v.toUpperCase(Locale.ROOT)).filter(v -> Set.of("VOID", "VOLTAGE", "AIR").contains(v)).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-        if (choices.isEmpty()) choices = new ArrayList<>(List.of("VOID", "VOLTAGE"));
+        if (choices.isEmpty()) choices = new ArrayList<>(List.of("VOID", "VOLTAGE", "AIR", "PYRO"));
         if (choices.size() > 1) choices.removeIf(a -> a.equalsIgnoreCase(avoid));
         return choices.get(new Random().nextInt(choices.size()));
     }
@@ -276,13 +278,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         UUID id = player.getUniqueId();
         if (!rollingPlayers.add(id)) { tell(player, "&cAn Anomaly roll is already running."); return; }
         List<String> choices = getConfig().getStringList("settings.available-anomalies");
-        if (choices.isEmpty()) choices = List.of("VOID", "VOLTAGE", "AIR");
+        if (choices.isEmpty()) choices = List.of("VOID", "VOLTAGE", "AIR", "PYRO");
         List<String> display = choices.stream()
                 .map(v -> v.toUpperCase(Locale.ROOT))
                 .filter(v -> Set.of("VOID", "VOLTAGE", "AIR").contains(v))
                 .distinct()
                 .toList();
-        if (display.isEmpty()) display = List.of("VOID", "VOLTAGE", "AIR");
+        if (display.isEmpty()) display = List.of("VOID", "VOLTAGE", "AIR", "PYRO");
         final List<String> rollOptions = display;
         org.bukkit.scheduler.BukkitTask task = new org.bukkit.scheduler.BukkitRunnable() {
             int frame = 0;
@@ -463,6 +465,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
         if (attacker == null) return;
         PlayerData attackerData = profile(attacker.getUniqueId());
+        if (attackerData.anomaly.equals("PYRO") && attackerData.stage >= 3
+                && e.getDamager() instanceof Player && victim != null
+                && !trusted(attacker.getUniqueId(), victim.getUniqueId())
+                && Math.random() < Math.max(0.0, Math.min(1.0, getConfig().getDouble("pyro.burning-touch-chance", 0.25)))) {
+            int burnTicks = Math.max(1, getConfig().getInt("pyro.burning-touch-seconds", 3)) * 20;
+            victim.setFireTicks(Math.max(victim.getFireTicks(), burnTicks));
+            fx.pyroIgnite(victim.getLocation().add(0, 1, 0));
+        }
         if (attackerData.anomaly.equals("VOID") && attackerData.stage >= 3
                 && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("void.dark-matter-chance", .12)))) {
             e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("void.dark-matter-bonus-damage", 2.5)));
@@ -477,6 +487,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @EventHandler public void onEnvironmentalDamage(org.bukkit.event.entity.EntityDamageEvent e) {
         if (e instanceof EntityDamageByEntityEvent || !(e.getEntity() instanceof Player victim)) return;
         PlayerData d = profile(victim.getUniqueId());
+        if (d.anomaly.equals("PYRO") && (e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.FIRE
+                || e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.FIRE_TICK
+                || e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.LAVA
+                || e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.HOT_FLOOR
+                || e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.CAMPFIRE)) {
+            e.setCancelled(true); victim.setFireTicks(0); return;
+        }
         if (d.anomaly.equals("AIR") && e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.FALL) {
             e.setCancelled(true);
             if (d.stage >= 2 && victim.getFallDistance() >= getConfig().getDouble("air.stage-2-landing-burst-min-fall", 5.0)) {
@@ -524,6 +541,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             if (d.stage <= 1) return input.equals("left") ? "air-dash" : null;
             if (d.stage == 2) return input.equals("left") ? "air-dash" : input.equals("right") ? "gale-burst" : null;
             return input.equals("left") ? "air-dash" : input.equals("right") ? "gale-burst" : input.equals("offhand") ? "tempest-slam" : null;
+        }
+        if (d.anomaly.equals("PYRO")) {
+            if (d.stage <= 1) return input.equals("left") ? "flame-burst" : null;
+            if (d.stage == 2) return input.equals("left") ? "flame-burst" : input.equals("right") ? "magma-eruption" : null;
+            return input.equals("left") ? "flame-burst" : input.equals("right") ? "magma-eruption" : input.equals("offhand") ? "meteor-crash" : null;
         }
         if (d.anomaly.equals("VOLTAGE")) {
             if (d.stage <= 1) return input.equals("left") ? "lightning-strike" : null;
@@ -610,7 +632,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Material material = kind.startsWith("ANOMALY_") || kind.equals("REROLL") ? Material.AMETHYST_SHARD : Material.NETHER_STAR;
         org.bukkit.inventory.ItemStack item = new org.bukkit.inventory.ItemStack(material);
         var meta = item.getItemMeta();
-        String name = switch (kind) { case "ANOMALY_VOID" -> "&5&lVOID Anomaly"; case "ANOMALY_VOLTAGE" -> "&e&lVOLTAGE Anomaly"; case "ANOMALY_AIR" -> "&b&lAIR Anomaly"; case "REROLL" -> "&5Anomaly Reroll Token"; case "UPGRADER_2" -> "&dStage 2 Anomaly Upgrader"; case "UPGRADER_3" -> "&5Stage 3 Anomaly Upgrader"; case "FRAGMENT" -> "&dAnomaly Fragment"; case "CRYSTAL" -> "&5Void Crystal"; default -> "&6Ancient Core"; };
+        String name = switch (kind) { case "ANOMALY_VOID" -> "&5&lVOID Anomaly"; case "ANOMALY_VOLTAGE" -> "&e&lVOLTAGE Anomaly"; case "ANOMALY_AIR" -> "&b&lAIR Anomaly"; case "ANOMALY_PYRO" -> "&c&lPYRO Anomaly"; case "REROLL" -> "&5Anomaly Reroll Token"; case "UPGRADER_2" -> "&dStage 2 Anomaly Upgrader"; case "UPGRADER_3" -> "&5Stage 3 Anomaly Upgrader"; case "FRAGMENT" -> "&dAnomaly Fragment"; case "CRYSTAL" -> "&5Void Crystal"; default -> "&6Ancient Core"; };
         meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, kind);
         item.setItemMeta(meta); return item;
@@ -620,6 +642,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(anomaly.equals("VOID"))return Set.of("void-collapse","void-step","void-domain").contains(ability);
         if(anomaly.equals("VOLTAGE"))return Set.of("lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike").contains(ability);
         if(anomaly.equals("AIR"))return Set.of("air-dash","gale-burst","tempest-slam").contains(ability);
+        if(anomaly.equals("PYRO"))return Set.of("flame-burst","magma-eruption","meteor-crash").contains(ability);
         return false;
     }
     private void registerRecipes() {
@@ -846,6 +869,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (d.anomaly.equals("VOID")) castVoid(p, a, d);
         else if (d.anomaly.equals("VOLTAGE")) castVoltage(p, a, d);
         else if (d.anomaly.equals("AIR")) castAir(p, a, d);
+        else if (d.anomaly.equals("PYRO")) castPyro(p, a, d);
         else tell(p, "&cUnknown Anomaly.");
     }
 
@@ -1209,6 +1233,74 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
     }
 
+
+    private void castPyro(Player player, String ability, PlayerData data) {
+        switch (ability) {
+            case "flame-burst" -> {
+                String path = "settings.abilities.pyro.flame-burst";
+                if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 8))) return;
+                double range = Math.max(4.0, getConfig().getDouble(path + ".range", 28.0));
+                double amount = getConfig().getDouble(path + ".damage", 12.0);
+                int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 60));
+                Location start = player.getEyeLocation();
+                org.bukkit.util.RayTraceResult hit = player.getWorld().rayTraceEntities(start, start.getDirection(), range, 0.65,
+                        entity -> entity instanceof Player target && !target.equals(player) && !trusted(player.getUniqueId(), target.getUniqueId()));
+                Location end;
+                if (hit != null && hit.getHitEntity() instanceof Player target) {
+                    end = target.getLocation().add(0, 1, 0);
+                    if (data.stage >= 2) amount *= Math.max(1.0, getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20));
+                    damage(player, target, amount);
+                    target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
+                } else {
+                    org.bukkit.block.Block block = player.getTargetBlockExact((int) range);
+                    end = block == null ? start.clone().add(start.getDirection().multiply(range)) : block.getLocation().add(0.5, 0.5, 0.5);
+                }
+                fx.pyroFlameBurst(start, end);
+                playSound(end, Sound.ITEM_FIRECHARGE_USE, 1.0f, 0.8f);
+                tell(player, "&cFlame Burst unleashed!");
+            }
+            case "magma-eruption" -> {
+                String path = "settings.abilities.pyro.magma-eruption";
+                if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 18))) return;
+                double range = Math.max(4.0, getConfig().getDouble(path + ".range", 24.0));
+                org.bukkit.block.Block block = player.getTargetBlockExact((int) range);
+                Location center = block == null ? player.getLocation().add(player.getLocation().getDirection().multiply(range)) : block.getLocation().add(0.5, 0.0, 0.5);
+                double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 5.0));
+                double amount = getConfig().getDouble(path + ".damage", 18.0);
+                int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 80));
+                if (data.stage >= 2) amount *= Math.max(1.0, getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20));
+                for (Player target : targetsAt(player, center, radius)) {
+                    damage(player, target, amount); target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
+                }
+                fx.pyroMagmaEruption(center, radius);
+                playSound(center, Sound.BLOCK_LAVA_POP, 1.2f, 0.65f);
+                playSound(center, Sound.ENTITY_BLAZE_SHOOT, 0.9f, 0.7f);
+                tell(player, "&6Magma Eruption!");
+            }
+            case "meteor-crash" -> {
+                String path = "settings.abilities.pyro.meteor-crash";
+                if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 40))) return;
+                double range = Math.max(4.0, getConfig().getDouble(path + ".range", 32.0));
+                org.bukkit.block.Block block = player.getTargetBlockExact((int) range);
+                Location center = block == null ? player.getLocation().add(player.getLocation().getDirection().multiply(range)) : block.getLocation().add(0.5, 0.0, 0.5);
+                double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 6.0));
+                double amount = getConfig().getDouble(path + ".damage", 28.0);
+                double knockback = Math.max(0.0, getConfig().getDouble(path + ".knockback", 1.0));
+                int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 100));
+                if (data.stage >= 2) amount *= Math.max(1.0, getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20));
+                for (Player target : targetsAt(player, center, radius)) {
+                    damage(player, target, amount); target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
+                    Vector away = target.getLocation().toVector().subtract(center.toVector());
+                    if (away.lengthSquared() > 0.0001) target.setVelocity(away.normalize().multiply(knockback).setY(0.35));
+                }
+                fx.pyroMeteorCrash(center, radius);
+                playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.3f, 0.65f);
+                tell(player, "&6Meteor Crash!");
+            }
+            default -> tell(player, "&cUnknown Pyro ability.");
+        }
+    }
+
     private void castAir(Player player, String ability, PlayerData data) {
         switch (ability) {
             case "air-dash" -> {
@@ -1488,7 +1580,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;startRollAnimation(p);return true;}
         if(!admin(sender))return true;
         switch(sub){
-            case "give","random"->{if(args.length<2||(sub.equals("give")&&args.length<3)){tell(sender,"&cUsage: /anomaly "+sub+" <player>"+(sub.equals("give")?" <VOID|VOLTAGE|AIR>":""));return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String type=sub.equals("random")?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2].toUpperCase(Locale.ROOT);if(!Set.of("VOID","VOLTAGE","AIR").contains(type)){tell(sender,"&cAnomaly must be VOID, VOLTAGE, or AIR.");return true;}assign(t,type);tell(sender,"&aAssigned "+type+" and gave "+t.getName()+" the matching Anomaly item.");}
+            case "give","random"->{if(args.length<2||(sub.equals("give")&&args.length<3)){tell(sender,"&cUsage: /anomaly "+sub+" <player>"+(sub.equals("give")?" <VOID|VOLTAGE|AIR>":""));return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String type=sub.equals("random")?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2].toUpperCase(Locale.ROOT);if(!Set.of("VOID","VOLTAGE","AIR","PYRO").contains(type)){tell(sender,"&cAnomaly must be VOID, VOLTAGE, or AIR.");return true;}assign(t,type);tell(sender,"&aAssigned "+type+" and gave "+t.getName()+" the matching Anomaly item.");}
             case "rollall"->{int count=0;for(Player t:Bukkit.getOnlinePlayers())if(profile(t.getUniqueId()).anomaly.isBlank()){startRollAnimation(t);count++;}tell(sender,"&aStarted Anomaly rolls for "+count+" eligible online players.");}
             case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int stage=Integer.parseInt(args[2]);if(stage<1||stage>3){tell(sender,"&cStage must be 1, 2, or 3.");return true;}evolve(t,stage);saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
             case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}if(sub.equals("upgrader")&&(args.length<3||!Set.of("2","3").contains(args[2]))){tell(sender,"&cUsage: /anomaly upgrader <player> <2|3>");return true;}if(sub.equals("giveitem")&&args.length<3){tell(sender,"&cUsage: /anomaly giveitem <player> <item>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";if(!Set.of("REROLL","UPGRADER_2","UPGRADER_3","FRAGMENT","CRYSTAL","CORE").contains(kind)){tell(sender,"&cItem must be FRAGMENT, CRYSTAL, CORE, REROLL, or an upgrader.");return true;}Map<Integer,org.bukkit.inventory.ItemStack> leftovers=t.getInventory().addItem(customItem(kind));leftovers.values().forEach(item->t.getWorld().dropItemNaturally(t.getLocation(),item));tell(sender,"&aItem given.");}
