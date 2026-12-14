@@ -69,6 +69,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private org.bukkit.scheduler.BukkitTask voidDomainTask;
     private boolean voidDomainActive = false;
     private boolean voidDomainSealed = false;
+    private UUID voidDomainCasterId;
     private org.bukkit.scheduler.BukkitTask voidDomainBuildTask;
     private World voidDomainWorld;
     private int voidDomainMinX, voidDomainMaxX, voidDomainMinY, voidDomainMaxY, voidDomainMinZ, voidDomainMaxZ;
@@ -504,6 +505,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         rimebrandCasters.remove(id);
         rimebrandCasters.entrySet().removeIf(entry -> entry.getValue().equals(id));
         rimebrandStacks.keySet().removeIf(victim -> !rimebrandCasters.containsKey(victim));
+        if (id.equals(voidDomainCasterId)) restoreVoidDomain();
         cancelPlayerAbilityTasks(id);
         if(player.getGameMode()!=GameMode.CREATIVE&&player.getGameMode()!=GameMode.SPECTATOR){player.setFlying(false);player.setAllowFlight(false);}
         if(profile(id).pendingReroll) finishReroll(player);
@@ -513,6 +515,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler public void onWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent event) {
         Player player=event.getPlayer(); UUID id=player.getUniqueId();
+        if (id.equals(voidDomainCasterId)) restoreVoidDomain();
         cancelPlayerAbilityTasks(id); airDoubleJumpCooldowns.remove(id);
         if(player.getGameMode()!=GameMode.CREATIVE&&player.getGameMode()!=GameMode.SPECTATOR){player.setFlying(false);player.setAllowFlight(false);}
         Bukkit.getScheduler().runTask(this,()->refreshAirFlight(player));
@@ -520,6 +523,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler public void onGameModeChange(org.bukkit.event.player.PlayerGameModeChangeEvent event) {
         Player player=event.getPlayer();
+        if (player.getUniqueId().equals(voidDomainCasterId)) restoreVoidDomain();
         cancelPlayerAbilityTasks(player.getUniqueId());
         if(event.getNewGameMode()==GameMode.CREATIVE||event.getNewGameMode()==GameMode.SPECTATOR){
             player.setFlying(false); player.setAllowFlight(false); airDoubleJumpCooldowns.remove(player.getUniqueId());
@@ -650,6 +654,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @EventHandler public void onDeath(PlayerDeathEvent e) {
         Player victim = e.getEntity();
         UUID victimId=victim.getUniqueId();
+        if (victimId.equals(voidDomainCasterId)) restoreVoidDomain();
         cancelPlayerAbilityTasks(victimId); airDoubleJumpCooldowns.remove(victimId); abilityDebounceNanos.remove(victimId);
         stoneguardUntil.remove(victimId); reversalStored.remove(victimId);
         rimebrandStacks.remove(victimId);
@@ -1477,6 +1482,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             return false;
         }
         voidDomainActive = true;
+        voidDomainCasterId = caster.getUniqueId();
 
         tell(caster, "&dVoid Domain forming! Escape before the roof closes!");
         playSound(origin, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1.0f, 0.55f);
@@ -1567,6 +1573,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         voidDomainActive = false;
         voidDomainSealed = false;
         voidDomainWorld = null;
+        voidDomainCasterId = null;
         if (wasActive) {
             for (Player player : Bukkit.getOnlinePlayers()) {
                 fx.voidDissipate(player.getLocation().add(0, 1, 0));
@@ -2219,6 +2226,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Player target = online(args[1]);
                 if (target == null) { tell(sender, "&cPlayer must be online."); return true; }
                 UUID id = target.getUniqueId();
+                if (id.equals(voidDomainCasterId)) restoreVoidDomain();
                 cancelPlayerAbilityTasks(id);
                 org.bukkit.scheduler.BukkitTask roll = rollTasks.remove(id);
                 if (roll != null) roll.cancel();
