@@ -934,27 +934,51 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private void performDash(Player player, double distance, double hitDamage, boolean overcharged) {
-        Vector direction = player.getLocation().getDirection().normalize();
+        // Keep the dash horizontal so looking up or down cannot turn it into a vertical launch.
+        Location start = player.getLocation();
+        Vector direction = start.getDirection().setY(0);
+        if (direction.lengthSquared() < 0.0001) {
+            double yaw = Math.toRadians(start.getYaw());
+            direction = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
+        } else {
+            direction.normalize();
+        }
         World world = player.getWorld();
         Set<UUID> hit = new HashSet<>();
+        final Vector dashDirection = direction.clone();
+        final double dashSpeed = overcharged ? 1.9 : 1.7;
+        final int dashTicks = Math.max(1, (int) Math.ceil(distance / dashSpeed));
         new org.bukkit.scheduler.BukkitRunnable() {
-            double travelled = 0;
+            int ticks = 0;
             @Override public void run() {
-                if (!player.isOnline() || player.isDead() || !player.getWorld().equals(world) || travelled >= distance) { cancel(); return; }
-                double step = Math.min(overcharged ? 3.0 : 2.5, distance - travelled);
-                Location next = player.getLocation().clone().add(direction.clone().multiply(step));
-                if (!world.getWorldBorder().isInside(next) || !next.getBlock().isPassable()
-                        || !next.clone().add(0, 1, 0).getBlock().isPassable()) { cancel(); return; }
-                if (!player.teleport(next)) { cancel(); return; }
-                travelled += step;
-                spawnParticle(Particle.ELECTRIC_SPARK, player.getLocation().add(0, .9, 0), overcharged ? 36 : 28, .45, .55, .45, .08);
+                if (!player.isOnline() || player.isDead() || !player.getWorld().equals(world) || ticks++ >= dashTicks) {
+                    cancel();
+                    return;
+                }
+                Location current = player.getLocation();
+                Location ahead = current.clone().add(dashDirection.clone().multiply(1.15));
+                if (!world.getWorldBorder().isInside(ahead)
+                        || !ahead.getBlock().isPassable()
+                        || !ahead.clone().add(0, 1, 0).getBlock().isPassable()) {
+                    player.setVelocity(new Vector(0, player.getVelocity().getY(), 0));
+                    cancel();
+                    return;
+                }
+                Vector currentVelocity = player.getVelocity();
+                player.setVelocity(new Vector(dashDirection.getX() * dashSpeed,
+                        currentVelocity.getY(), dashDirection.getZ() * dashSpeed));
+                spawnParticle(Particle.ELECTRIC_SPARK, current.clone().add(0, .9, 0),
+                        overcharged ? 36 : 28, .45, .55, .45, .08);
                 for (Entity entity : player.getNearbyEntities(1.4, 1.4, 1.4)) {
-                    if (entity instanceof Player target && !target.equals(player) && hit.add(target.getUniqueId())
-                            && !trusted(player.getUniqueId(), target.getUniqueId())) damage(player, target, hitDamage);
+                    if (entity instanceof Player target && !target.equals(player)
+                            && hit.add(target.getUniqueId())
+                            && !trusted(player.getUniqueId(), target.getUniqueId())) {
+                        damage(player, target, hitDamage);
+                    }
                 }
             }
         }.runTaskTimer(this, 0L, 1L);
-        playSound(player.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_IMPACT, .65f, overcharged ? .8f : 1.3f);
+        playSound(start, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, .65f, overcharged ? .8f : 1.3f);
     }
 
     private void castVoltage(Player p,String a,PlayerData d) {
