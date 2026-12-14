@@ -449,10 +449,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @EventHandler public void onAbilityInteract(PlayerInteractEvent e) {
         if (e.getHand() != EquipmentSlot.HAND || !e.getPlayer().isSneaking()) return;
         org.bukkit.inventory.ItemStack offhandGem = e.getPlayer().getInventory().getItemInOffHand();
-        if (offhandGem != null && offhandGem.hasItemMeta()) {
-            String gemKind = offhandGem.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
-            if (gemKind != null && gemKind.startsWith("GEM_")) return;
-        }
+        String expectedGem = switch (profile(e.getPlayer().getUniqueId()).anomaly) {
+            case "VOID" -> "GEM_VOID";
+            case "VOLTAGE" -> "GEM_VOLTAGE";
+            case "AIR" -> "GEM_AIR";
+            default -> "";
+        };
+        if (offhandGem != null && offhandGem.hasItemMeta() && !expectedGem.isEmpty()
+                && expectedGem.equals(offhandGem.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING))) return;
         if (e.getItem() != null && e.getItem().hasItemMeta()
                 && e.getItem().getItemMeta().getPersistentDataContainer().has(itemKey, PersistentDataType.STRING)) return;
         boolean left = e.getAction() == org.bukkit.event.block.Action.LEFT_CLICK_AIR
