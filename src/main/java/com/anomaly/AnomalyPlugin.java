@@ -50,6 +50,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Set<String> voidDomainProtectedBlocks = new HashSet<>();
     private org.bukkit.scheduler.BukkitTask voidDomainTask;
     private boolean voidDomainActive = false;
+    private boolean voidDomainSealed = false;
+    private org.bukkit.scheduler.BukkitTask voidDomainBuildTask;
     private World voidDomainWorld;
     private int voidDomainMinX, voidDomainMaxX, voidDomainMinY, voidDomainMaxY, voidDomainMinZ, voidDomainMaxZ;
     private final Map<UUID, org.bukkit.scheduler.BukkitTask> rollTasks = new HashMap<>();
@@ -757,11 +759,15 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             tell(caster, "&cThere is not enough room to create a Void Domain here.");
             return;
         }
+
         voidDomainActive = true;
+        voidDomainSealed = false;
         voidDomainWorld = world;
         voidDomainMinX = minX; voidDomainMaxX = maxX;
         voidDomainMinY = minY; voidDomainMaxY = maxY;
         voidDomainMinZ = minZ; voidDomainMaxZ = maxZ;
+
+        // Snapshot every boundary block before changing any of them.
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
@@ -771,28 +777,74 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     String key = domainBlockKey(block);
                     voidDomainOriginalBlocks.put(key, block.getState());
                     voidDomainProtectedBlocks.add(key);
-                    block.setType(Material.BLACK_CONCRETE, false);
                 }
             }
         }
-        List<Player> enclosed = new ArrayList<>();
-        for (Player target : world.getPlayers()) {
-            Location at = target.getLocation();
-            if (at.getBlockX() > minX && at.getBlockX() < maxX
-                    && at.getBlockZ() > minZ && at.getBlockZ() < maxZ
-                    && at.getBlockY() >= origin.getBlockY() && at.getBlockY() <= maxY) {
-                enclosed.add(target);
-                tell(target, "&5You have been trapped inside a &dVoid Domain&5 for 20 seconds!");
-            }
-        }
-        tell(caster, "&dVoid Domain activated. The prison will collapse in 20 seconds.");
+
+        tell(caster, "&dVoid Domain forming! Escape before the roof closes!");
         playSound(origin, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1.0f, 0.55f);
         spawnParticle(Particle.PORTAL, origin.clone().add(0, 2, 0), 180, 3.5, 2.5, 3.5, 0.12);
-        voidDomainTask = Bukkit.getScheduler().runTaskLater(this, this::restoreVoidDomain, 20L * 20L);
+
+        // The floor appears first, then the side walls rise layer by layer.
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                if (x == minX || x == maxX || z == minZ || z == maxZ || (x > minX && x < maxX && z > minZ && z < maxZ)) {
+                    world.getBlockAt(x, minY, z).setType(Material.BLACK_CONCRETE, false);
+                }
+            }
+        }
+
+        final int wallLayers = maxY - minY - 1;
+        final int[] layer = {0};
+        voidDomainBuildTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+            if (!voidDomainActive || !caster.isOnline()) {
+                if (voidDomainBuildTask != null) voidDomainBuildTask.cancel();
+                voidDomainBuildTask = null;
+                restoreVoidDomain();
+                return;
+            }
+            if (layer[0] < wallLayers) {
+                int y = minY + 1 + layer[0];
+                for (int x = minX; x <= maxX; x++) {
+                    world.getBlockAt(x, y, minZ).setType(Material.BLACK_CONCRETE, false);
+                    world.getBlockAt(x, y, maxZ).setType(Material.BLACK_CONCRETE, false);
+                }
+                for (int z = minZ + 1; z < maxZ; z++) {
+                    world.getBlockAt(minX, y, z).setType(Material.BLACK_CONCRETE, false);
+                    world.getBlockAt(maxX, y, z).setType(Material.BLACK_CONCRETE, false);
+                }
+                layer[0]++;
+                return;
+            }
+
+            // The roof is the final piece. Until this moment, players can escape.
+            for (int x = minX; x <= maxX; x++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    world.getBlockAt(x, maxY, z).setType(Material.BLACK_CONCRETE, false);
+                }
+            }
+            voidDomainSealed = true;
+            if (voidDomainBuildTask != null) voidDomainBuildTask.cancel();
+            voidDomainBuildTask = null;
+            tell(caster, "&5Void Domain sealed! Players inside are trapped for 20 seconds.");
+            for (Player target : world.getPlayers()) {
+                Location at = target.getLocation();
+                if (isInsideVoidDomain(at)) tell(target, "&5You are trapped inside the &dVoid Domain&5 for 20 seconds!");
+            }
+            voidDomainTask = Bukkit.getScheduler().runTaskLater(this, this::restoreVoidDomain, 20L * 20L);
+        }, 0L, 2L);
+    }
+
+    private boolean isInsideVoidDomain(Location location) {
+        return voidDomainWorld != null && location.getWorld().equals(voidDomainWorld)
+                && location.getBlockX() > voidDomainMinX && location.getBlockX() < voidDomainMaxX
+                && location.getBlockY() > voidDomainMinY && location.getBlockY() < voidDomainMaxY
+                && location.getBlockZ() > voidDomainMinZ && location.getBlockZ() < voidDomainMaxZ;
     }
 
     private void restoreVoidDomain() {
         if (voidDomainTask != null) { voidDomainTask.cancel(); voidDomainTask = null; }
+        if (voidDomainBuildTask != null) { voidDomainBuildTask.cancel(); voidDomainBuildTask = null; }
         for (BlockState original : voidDomainOriginalBlocks.values()) {
             original.update(true, false);
         }
@@ -800,6 +852,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         voidDomainProtectedBlocks.clear();
         boolean wasActive = voidDomainActive;
         voidDomainActive = false;
+        voidDomainSealed = false;
         voidDomainWorld = null;
         if (wasActive) {
             for (Player player : Bukkit.getOnlinePlayers()) {
@@ -815,20 +868,19 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler
     public void onVoidDomainTeleport(org.bukkit.event.player.PlayerTeleportEvent event) {
-        if (!voidDomainActive || voidDomainWorld == null || event.getTo() == null) return;
-        Location from = event.getFrom();
-        if (!from.getWorld().equals(voidDomainWorld)
-                || from.getBlockX() <= voidDomainMinX || from.getBlockX() >= voidDomainMaxX
-                || from.getBlockY() <= voidDomainMinY || from.getBlockY() >= voidDomainMaxY
-                || from.getBlockZ() <= voidDomainMinZ || from.getBlockZ() >= voidDomainMaxZ) return;
-        Location to = event.getTo();
-        boolean remainsInside = to.getWorld().equals(voidDomainWorld)
-                && to.getBlockX() > voidDomainMinX && to.getBlockX() < voidDomainMaxX
-                && to.getBlockY() > voidDomainMinY && to.getBlockY() < voidDomainMaxY
-                && to.getBlockZ() > voidDomainMinZ && to.getBlockZ() < voidDomainMaxZ;
-        if (!remainsInside) {
+        if (!voidDomainActive || !voidDomainSealed || event.getTo() == null) return;
+        if (isInsideVoidDomain(event.getFrom()) && !isInsideVoidDomain(event.getTo())) {
             event.setCancelled(true);
-            tell(event.getPlayer(), "&cThe Void Domain prevents you from teleporting outside.");
+            tell(event.getPlayer(), "&cThe sealed Void Domain prevents you from escaping.");
+        }
+    }
+
+    @EventHandler
+    public void onVoidDomainMove(org.bukkit.event.player.PlayerMoveEvent event) {
+        if (!voidDomainActive || !voidDomainSealed || !isInsideVoidDomain(event.getFrom()) || event.getTo() == null) return;
+        if (!isInsideVoidDomain(event.getTo())) {
+            event.setTo(event.getFrom());
+            event.getPlayer().setVelocity(new Vector(0, 0, 0));
         }
     }
 
