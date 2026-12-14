@@ -39,6 +39,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private File traderFile;
     private Location traderLocation;
     private UUID traderUuid;
+    private boolean traderShouldSpawn = false;
     private final String traderTitle = ChatColor.DARK_PURPLE + "Anomaly Trader";
     private NamespacedKey itemKey;
     private NamespacedKey traderKey;
@@ -275,9 +276,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         YamlConfiguration y = YamlConfiguration.loadConfiguration(traderFile);
         String worldName = y.getString("world");
         World world = worldName == null ? null : Bukkit.getWorld(worldName);
-        if (world == null || !y.getBoolean("spawned", false)) return;
+        if (world == null) return;
         traderLocation = new Location(world, y.getDouble("x"), y.getDouble("y"), y.getDouble("z"),
                 (float) y.getDouble("yaw"), (float) y.getDouble("pitch"));
+        traderShouldSpawn = y.getBoolean("spawned", false);
+        if (!traderShouldSpawn) return;
         String uuid = y.getString("uuid");
         if (uuid != null) try { traderUuid = UUID.fromString(uuid); } catch (IllegalArgumentException ignored) { traderUuid = null; }
     }
@@ -304,16 +307,17 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             v.setCustomName(ChatColor.DARK_PURPLE + "Anomaly Trader"); v.setCustomNameVisible(true);
             v.getPersistentDataContainer().set(traderKey, PersistentDataType.BYTE, (byte) 1);
         });
-        traderUuid = villager.getUniqueId(); traderLocation = villager.getLocation().clone(); saveTraderState(true);
+        traderUuid = villager.getUniqueId(); traderLocation = villager.getLocation().clone(); traderShouldSpawn = true; saveTraderState(true);
     }
     private void restoreTrader() {
-        if (traderLocation == null) return;
+        if (!traderShouldSpawn || traderLocation == null) return;
+        traderLocation.getChunk().load();
         if (traderUuid != null) { Entity existing = Bukkit.getEntity(traderUuid); if (existing instanceof Villager v && v.isValid()) return; }
         spawnTrader(traderLocation);
     }
     private void removeTrader() {
         if (traderUuid != null) { Entity entity = Bukkit.getEntity(traderUuid); if (entity != null) entity.remove(); }
-        traderUuid = null; saveTraderState(false);
+        traderUuid = null; traderShouldSpawn = false; saveTraderState(false);
     }
     private boolean isTrader(Entity entity) {
         return entity.getPersistentDataContainer().has(traderKey, PersistentDataType.BYTE);
