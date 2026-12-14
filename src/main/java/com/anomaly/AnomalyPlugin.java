@@ -178,11 +178,26 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             return;
         }
         int slot = anomalyCursorOrigins.getOrDefault(id, player.getInventory().getHeldItemSlot());
-        if (slot == 40 && !isAnomalyItem(player.getInventory().getItemInOffHand())) {
+        if (slot == 40) {
+            org.bukkit.inventory.ItemStack displaced = player.getInventory().getItemInOffHand();
+            if (isAnomalyItem(displaced)) {
+                player.setItemOnCursor(null);
+                anomalyCursorOrigins.remove(id);
+                return;
+            }
+            if (displaced != null && !displaced.getType().isAir()) {
+                Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(displaced);
+                leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+            }
             player.getInventory().setItemInOffHand(cursor);
         } else {
             int destination = slot >= 0 && slot < 36 ? slot : player.getInventory().getHeldItemSlot();
             org.bukkit.inventory.ItemStack displaced = player.getInventory().getItem(destination);
+            if (isAnomalyItem(displaced)) {
+                player.setItemOnCursor(null);
+                anomalyCursorOrigins.remove(id);
+                return;
+            }
             if (displaced != null && !displaced.getType().isAir()) {
                 Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(displaced);
                 leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
