@@ -219,7 +219,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         for (org.bukkit.inventory.ItemStack stack : player.getInventory().getContents()) {
             if (isAnomalyItem(stack)) player.getInventory().remove(stack);
         }
-        player.getInventory().setItemInMainHand(customItem(anomalyItemKind(anomaly)));
+        Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(customItem(anomalyItemKind(anomaly)));
+        if (!leftovers.isEmpty()) tell(player, "&cYour Anomaly is assigned, but your inventory is full. Make room for its Anomaly item.");
     }
 
     private String randomAnomaly(String avoid) {
@@ -299,6 +300,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         PlayerData d = profile(e.getPlayer().getUniqueId());
         updateVoidAttributes(e.getPlayer());
         refreshAirFlight(e.getPlayer());
+        if (!d.anomaly.isBlank() && e.getPlayer().getInventory().getContents().length > 0
+                && Arrays.stream(e.getPlayer().getInventory().getContents()).noneMatch(item ->
+                    isAnomalyItem(item) && anomalyItemKind(d.anomaly).equals(item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING)))) {
+            giveAnomalyItem(e.getPlayer(), d.anomaly);
+        }
         if (d.pendingReroll) finishReroll(e.getPlayer());
         if (d.anomaly.isBlank() && !d.pendingReroll) startRollAnimation(e.getPlayer());
     }
@@ -314,7 +320,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         boolean blocked = e.getClickedInventory() == e.getView().getTopInventory()
                 || e.getAction() == org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY
                 || e.getAction() == org.bukkit.event.inventory.InventoryAction.HOTBAR_SWAP
-                || e.getAction() == org.bukkit.event.inventory.InventoryAction.HOTBAR_MOVE_AND_READD;
+                || e.getAction() == org.bukkit.event.inventory.InventoryAction.HOTBAR_MOVE_AND_READD
+                || e.getAction() == org.bukkit.event.inventory.InventoryAction.SWAP_WITH_CURSOR;
         if (blocked) e.setCancelled(true);
     }
     @EventHandler public void onAnomalyInventoryDrag(InventoryDragEvent e) {
