@@ -334,8 +334,8 @@ final class Fx {
             case "PYRO" -> PYRO_ORANGE;
             default -> Color.WHITE;
         };
+        // Keep each orbit strand a single, consistent color.
         dust(at, 2, 0.025, 0.025, 0.025, color, 1.35f);
-        puff(themeParticle(anomaly), at, 1, 0.015, 0.025, 0.015, 0.005);
     }
 
     void rerollPoint(Location at, int index) {
