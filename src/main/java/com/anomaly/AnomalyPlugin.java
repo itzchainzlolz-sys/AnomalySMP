@@ -1261,10 +1261,17 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private Player rayTarget(Player player, double range) {
-        range = Math.max(1.0, finiteOr(range, 32.0));
-        var hit = player.getWorld().rayTraceEntities(player.getEyeLocation(), safeLookDirection(player),
-                range, 0.65, entity -> entity instanceof Player target && canAbilityTarget(player, target));
-        return hit != null && hit.getHitEntity() instanceof Player target ? target : null;
+        range = Math.max(1.0, Math.min(64.0, finiteOr(range, 32.0)));
+        Location eye = player.getEyeLocation();
+        Vector direction = safeLookDirection(player);
+        var entityHit = player.getWorld().rayTraceEntities(eye, direction, range, 0.65,
+                entity -> entity instanceof Player target && canAbilityTarget(player, target));
+        if (entityHit == null || !(entityHit.getHitEntity() instanceof Player target)) return null;
+        var blockHit = player.getWorld().rayTraceBlocks(eye, direction, range,
+                org.bukkit.FluidCollisionMode.NEVER, true);
+        if (blockHit != null && blockHit.getHitPosition().distanceSquared(eye.toVector())
+                < entityHit.getHitPosition().distanceSquared(eye.toVector())) return null;
+        return target;
     }
 
     private double finiteOr(double value, double fallback) {
@@ -1372,12 +1379,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-collapse" -> {
                 String path = "settings.abilities.void.void-collapse";
                 if (!ready(p, d, a, getConfig().getInt(path + ".cooldown", 8))) return;
-                double damageAmount = getConfig().getDouble(path + ".damage", 16.0);
-                double knockback = finiteOr(getConfig().getDouble(path + ".knockback", 0.9), 0.9);
-                org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
-                        p.getEyeLocation(), p.getEyeLocation().getDirection(), 40.0, 0.65,
-                        entity -> entity instanceof Player target && canAbilityTarget(p, target));
-                if (ray == null || !(ray.getHitEntity() instanceof Player target)) {
+                double damageAmount = finiteOr(getConfig().getDouble(path + ".damage", 16.0), 16.0);
+                double knockback = Math.max(0.0, Math.min(4.0, finiteOr(getConfig().getDouble(path + ".knockback", 0.9), 0.9)));
+                Player target = rayTarget(p, 40.0);
+                if (target == null) {
                     tell(p, "&cLook directly at a player within 40 blocks to use Void Collapse.");
                     refundCooldown(d, a);
                     return;
@@ -1781,16 +1786,16 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "flame-burst" -> {
                 String path = "settings.abilities.pyro.flame-burst";
                 if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 8))) return;
-                double range = Math.max(4.0, getConfig().getDouble(path + ".range", 28.0));
-                double amount = getConfig().getDouble(path + ".damage", 12.0);
-                int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 60));
+                double range = Math.max(4.0, Math.min(64.0, finiteOr(getConfig().getDouble(path + ".range", 28.0), 28.0)));
+                double amount = finiteOr(getConfig().getDouble(path + ".damage", 12.0), 12.0);
+                int fireTicks = Math.max(0, Math.min(1200, getConfig().getInt(path + ".fire-ticks", 60)));
                 Location start = player.getEyeLocation();
-                org.bukkit.util.RayTraceResult hit = player.getWorld().rayTraceEntities(start, start.getDirection(), range, 0.65,
-                        entity -> entity instanceof Player target && canAbilityTarget(player, target));
+                Player hitTarget = rayTarget(player, range);
                 Location end;
-                if (hit != null && hit.getHitEntity() instanceof Player target) {
+                if (hitTarget != null) {
+                    Player target = hitTarget;
                     end = target.getLocation().add(0, 1, 0);
-                    if (data.stage >= 2) amount *= Math.max(1.0, getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20));
+                    if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20), 1.20));
                     damage(player, target, amount);
                     target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
                 } else {
@@ -1810,7 +1815,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 5.0));
                 double amount = getConfig().getDouble(path + ".damage", 18.0);
                 int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 80));
-                if (data.stage >= 2) amount *= Math.max(1.0, getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20));
+                if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20), 1.20));
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, amount); target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
                 }
@@ -1829,7 +1834,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double amount = getConfig().getDouble(path + ".damage", 28.0);
                 double knockback = Math.max(0.0, finiteOr(getConfig().getDouble(path + ".knockback", 1.0), 1.0));
                 int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 100));
-                if (data.stage >= 2) amount *= Math.max(1.0, getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20));
+                if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20), 1.20));
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, amount); target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
                     Vector away = target.getLocation().toVector().subtract(center.toVector());
