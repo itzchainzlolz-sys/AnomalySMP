@@ -1,5 +1,5 @@
 settings:
-  available-anomalies: [VOID, VOLTAGE, AIR, PYRO]
+  available-anomalies: [VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, LIGHT]
   kills-stage-2: 5
   kills-stage-3: 10
   deaths-to-regress: 5
@@ -76,3 +76,20 @@ messages:
   assigned: '&dYour Anomaly is &f%anomaly%&d.'
   stage-up: '&aYour Anomaly evolved to Stage %stage%!'
   stage-down: '&cYour Anomaly regressed to Stage %stage%.'
+
+    frost:
+      rimebrand: { cooldown: 10, shatter-damage: 8.0 }
+      crystal-arsenal: { cooldown: 22, crystals: 5, damage: 5.0 }
+      glacial-cataclysm: { cooldown: 45, radius: 6.0, damage: 12.0 }
+    earth:
+      stoneguard: { cooldown: 24, duration: 8 }
+      faultline: { cooldown: 18, range: 16, damage: 10.0 }
+      titans-grasp: { cooldown: 45, radius: 4.0, damage: 18.0 }
+    nature:
+      seed-of-ruin: { cooldown: 14, duration: 8, radius: 5.0, damage: 3.0 }
+      verdant-sanctuary: { cooldown: 35, duration: 10, radius: 6.0, heal: 1.0 }
+      apex-bloom: { cooldown: 55, duration: 10, range: 12.0, damage: 4.0 }
+    light:
+      revelation: { cooldown: 18, radius: 18.0, duration: 5 }
+      radiant-sanctuary: { cooldown: 40, duration: 8 }
+      divine-reversal: { cooldown: 60, storage-cap: 24.0, shield-cap: 12.0 }

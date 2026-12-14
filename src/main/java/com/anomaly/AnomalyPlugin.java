@@ -52,6 +52,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Set<UUID> shieldProcessing = new HashSet<>();
     private final Map<UUID, Long> airDoubleJumpCooldowns = new HashMap<>();
     private final Set<UUID> rollingPlayers = new HashSet<>();
+    private final Map<UUID,Integer> rimebrandStacks = new HashMap<>();
+    private final Map<UUID,UUID> rimebrandCasters = new HashMap<>();
+    private final Map<UUID,Long> stoneguardUntil = new HashMap<>();
+    private final Map<UUID,Double> reversalStored = new HashMap<>();
     private final Map<String, BlockState> voidDomainOriginalBlocks = new LinkedHashMap<>();
     private final Set<String> voidDomainProtectedBlocks = new HashSet<>();
     private org.bukkit.scheduler.BukkitTask voidDomainTask;
@@ -137,9 +141,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private PlayerData profile(UUID id) { return data.computeIfAbsent(id, k -> new PlayerData()); }
     private int requiredStage(String ability) {
         return switch (ability) {
-            case "void-collapse", "lightning-strike", "flame-burst" -> 1;
-            case "magma-eruption" -> 2;
-            case "meteor-crash" -> 3;
+            case "void-collapse", "lightning-strike", "flame-burst", "rimebrand", "stoneguard", "seed-of-ruin", "revelation" -> 1;
+            case "magma-eruption", "crystal-arsenal", "faultline", "verdant-sanctuary", "radiant-sanctuary" -> 2;
+            case "meteor-crash", "glacial-cataclysm", "titans-grasp", "apex-bloom", "divine-reversal" -> 3;
             case "void-step", "lightning-strike-plus", "flash-dash" -> 2;
             case "void-domain", "thunderstorm", "thunder-dash", "godstrike" -> 3;
             case "air-dash" -> 1;
@@ -176,6 +180,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void tickPassives() {
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerData d = profile(p.getUniqueId());
+            if (d.anomaly.equals("FROST")) p.setFreezeTicks(0);
+            if (d.anomaly.equals("NATURE") && p.getHealth()<p.getMaxHealth()) p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.REGENERATION,45,0,true,false,false));
             if (d.anomaly.equals("AIR") && p.getGameMode() != GameMode.CREATIVE && p.getGameMode() != GameMode.SPECTATOR) {
                 long readyAt = airDoubleJumpCooldowns.getOrDefault(p.getUniqueId(), 0L);
                 if (p.isOnGround() || System.currentTimeMillis() >= readyAt) {
@@ -243,7 +249,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private boolean isAnomalyItem(org.bukkit.inventory.ItemStack item) {
         if (item == null || !item.hasItemMeta()) return false;
         String kind = item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
-        return kind != null && Set.of("ANOMALY_VOID", "ANOMALY_VOLTAGE", "ANOMALY_AIR", "ANOMALY_PYRO").contains(kind);
+        return kind != null && Set.of("ANOMALY_VOID", "ANOMALY_VOLTAGE", "ANOMALY_AIR", "ANOMALY_PYRO", "ANOMALY_FROST", "ANOMALY_EARTH", "ANOMALY_NATURE", "ANOMALY_LIGHT").contains(kind);
     }
 
     private boolean isHoldingMatchingAnomaly(Player player, EquipmentSlot hand) {
@@ -268,9 +274,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private String randomAnomaly(String avoid) {
         List<String> available = getConfig().getStringList("settings.available-anomalies");
-        if (available.isEmpty()) available = List.of("VOID", "VOLTAGE", "AIR", "PYRO");
-        List<String> choices = available.stream().map(v -> v.toUpperCase(Locale.ROOT)).filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO").contains(v)).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-        if (choices.isEmpty()) choices = new ArrayList<>(List.of("VOID", "VOLTAGE", "AIR", "PYRO"));
+        if (available.isEmpty()) available = List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT");
+        List<String> choices = available.stream().map(v -> v.toUpperCase(Locale.ROOT)).filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT").contains(v)).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        if (choices.isEmpty()) choices = new ArrayList<>(List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT"));
         if (choices.size() > 1) choices.removeIf(a -> a.equalsIgnoreCase(avoid));
         return choices.get(new Random().nextInt(choices.size()));
     }
@@ -278,7 +284,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         UUID id = player.getUniqueId();
         if (!rollingPlayers.add(id)) { tell(player, "&cAn Anomaly roll is already running."); return; }
         List<String> choices = getConfig().getStringList("settings.available-anomalies");
-        if (choices.isEmpty()) choices = List.of("VOID", "VOLTAGE", "AIR", "PYRO");
+        if (choices.isEmpty()) choices = List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT");
         List<String> display = choices.stream()
                 .map(v -> v.toUpperCase(Locale.ROOT))
                 .filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO").contains(v))
@@ -319,7 +325,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (!player.isOnline() || ticks++ >= 40) { cancel(); return; }
                 Location center = player.getLocation();
                 double rotation = ticks * 0.22;
-                String[] orbitAnomalies = {"VOID", "VOLTAGE", "AIR", "PYRO"};
+                String[] orbitAnomalies = {"VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT"};
                 for (int anomalyIndex = 0; anomalyIndex < orbitAnomalies.length; anomalyIndex++) {
                     String anomaly = orbitAnomalies[anomalyIndex];
                     double phase = rotation + anomalyIndex * (Math.PI * 2.0 / orbitAnomalies.length);
@@ -456,8 +462,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 && getConfig().getBoolean("settings.trust.protect-all-pvp", true)
                 && trusted(attacker.getUniqueId(), victim.getUniqueId())) { e.setCancelled(true); return; }
         if (victim != null) {
+            if(rimebrandCasters.containsKey(victim.getUniqueId())) { int stacks=rimebrandStacks.merge(victim.getUniqueId(),1,Integer::sum); fx.rimebrand(victim.getLocation(),stacks); if(stacks>=5){Player caster=Bukkit.getPlayer(rimebrandCasters.remove(victim.getUniqueId()));rimebrandStacks.remove(victim.getUniqueId());if(caster!=null)damage(caster,victim,getConfig().getDouble("settings.abilities.frost.rimebrand.shatter-damage",8));fx.rimebrandShatter(victim.getLocation());} }
             PlayerData victimData = profile(victim.getUniqueId());
             if (attacker != null && !attacker.equals(victim) && !shieldProcessing.contains(victim.getUniqueId())) {
+                if(stoneguardUntil.getOrDefault(victim.getUniqueId(),0L)>System.currentTimeMillis())e.setDamage(e.getDamage()*.45);
+                if(victimData.anomaly.equals("LIGHT")&&victimData.stage>=3)reversalStored.merge(victim.getUniqueId(),e.getDamage(),(x,y)->Math.min(getConfig().getDouble("settings.abilities.light.divine-reversal.storage-cap",24),x+y));
                 if (victimData.anomaly.equals("AIR") && victimData.stage >= 2 && e.getDamager() instanceof Projectile) {
                     double reduction = Math.max(0, Math.min(.90, getConfig().getDouble("air.stage-2-projectile-reduction", .30)));
                     e.setDamage(e.getDamage() * (1.0 - reduction));
@@ -581,6 +590,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             if (d.stage == 2) return input.equals("left") ? "lightning-strike" : input.equals("right") ? "flash-dash" : null;
             return input.equals("left") ? "lightning-strike" : input.equals("right") ? "thunder-dash" : input.equals("offhand") ? "godstrike" : null;
         }
+        if (d.anomaly.equals("FROST")) return input.equals("left") ? "rimebrand" : input.equals("right") && d.stage>=2 ? "crystal-arsenal" : input.equals("offhand") && d.stage>=3 ? "glacial-cataclysm" : null;
+        if (d.anomaly.equals("EARTH")) return input.equals("left") ? "stoneguard" : input.equals("right") && d.stage>=2 ? "faultline" : input.equals("offhand") && d.stage>=3 ? "titans-grasp" : null;
+        if (d.anomaly.equals("NATURE")) return input.equals("left") ? "seed-of-ruin" : input.equals("right") && d.stage>=2 ? "verdant-sanctuary" : input.equals("offhand") && d.stage>=3 ? "apex-bloom" : null;
+        if (d.anomaly.equals("LIGHT")) return input.equals("left") ? "revelation" : input.equals("right") && d.stage>=2 ? "radiant-sanctuary" : input.equals("offhand") && d.stage>=3 ? "divine-reversal" : null;
         return null;
     }
 
@@ -661,7 +674,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Material material = kind.startsWith("ANOMALY_") || kind.equals("REROLL") ? Material.AMETHYST_SHARD : Material.NETHER_STAR;
         org.bukkit.inventory.ItemStack item = new org.bukkit.inventory.ItemStack(material);
         var meta = item.getItemMeta();
-        String name = switch (kind) { case "ANOMALY_VOID" -> "&5&lVOID Anomaly"; case "ANOMALY_VOLTAGE" -> "&e&lVOLTAGE Anomaly"; case "ANOMALY_AIR" -> "&b&lAIR Anomaly"; case "ANOMALY_PYRO" -> "&c&lPYRO Anomaly"; case "REROLL" -> "&5Anomaly Reroll Token"; case "UPGRADER_2" -> "&dStage 2 Anomaly Upgrader"; case "UPGRADER_3" -> "&5Stage 3 Anomaly Upgrader"; case "FRAGMENT" -> "&dAnomaly Fragment"; case "CRYSTAL" -> "&5Void Crystal"; default -> "&6Ancient Core"; };
+        String name = switch (kind) { case "ANOMALY_VOID" -> "&5&lVOID Anomaly"; case "ANOMALY_VOLTAGE" -> "&e&lVOLTAGE Anomaly"; case "ANOMALY_AIR" -> "&b&lAIR Anomaly"; case "ANOMALY_PYRO" -> "&c&lPYRO Anomaly"; case "ANOMALY_FROST" -> "&b&lFROST Anomaly"; case "ANOMALY_EARTH" -> "&6&lEARTH Anomaly"; case "ANOMALY_NATURE" -> "&a&lNATURE Anomaly"; case "ANOMALY_LIGHT" -> "&e&lLIGHT Anomaly"; case "REROLL" -> "&5Anomaly Reroll Token"; case "UPGRADER_2" -> "&dStage 2 Anomaly Upgrader"; case "UPGRADER_3" -> "&5Stage 3 Anomaly Upgrader"; case "FRAGMENT" -> "&dAnomaly Fragment"; case "CRYSTAL" -> "&5Void Crystal"; default -> "&6Ancient Core"; };
         meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, kind);
         item.setItemMeta(meta); return item;
@@ -672,6 +685,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(anomaly.equals("VOLTAGE"))return Set.of("lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike").contains(ability);
         if(anomaly.equals("AIR"))return Set.of("air-dash","gale-burst","tempest-slam").contains(ability);
         if(anomaly.equals("PYRO"))return Set.of("flame-burst","magma-eruption","meteor-crash").contains(ability);
+        if(anomaly.equals("FROST"))return Set.of("rimebrand","crystal-arsenal","glacial-cataclysm").contains(ability);
+        if(anomaly.equals("EARTH"))return Set.of("stoneguard","faultline","titans-grasp").contains(ability);
+        if(anomaly.equals("NATURE"))return Set.of("seed-of-ruin","verdant-sanctuary","apex-bloom").contains(ability);
+        if(anomaly.equals("LIGHT"))return Set.of("revelation","radiant-sanctuary","divine-reversal").contains(ability);
         return false;
     }
     private void registerRecipes() {
@@ -899,6 +916,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         else if (d.anomaly.equals("VOLTAGE")) castVoltage(p, a, d);
         else if (d.anomaly.equals("AIR")) castAir(p, a, d);
         else if (d.anomaly.equals("PYRO")) castPyro(p, a, d);
+        else if (Set.of("FROST","EARTH","NATURE","LIGHT").contains(d.anomaly)) castNewAnomaly(p,a,d);
         else tell(p, "&cUnknown Anomaly.");
     }
 
@@ -922,6 +940,25 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
     }
 
+    private Player rayTarget(Player p,double range){var h=p.getWorld().rayTraceEntities(p.getEyeLocation(),p.getEyeLocation().getDirection(),range,.65,e->e instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()));return h!=null&&h.getHitEntity() instanceof Player t?t:null;}
+    private void castNewAnomaly(Player p,String a,PlayerData d){
+        String path="settings.abilities."+d.anomaly.toLowerCase(Locale.ROOT)+"."+a; if(!ready(p,d,a,getConfig().getInt(path+".cooldown",20)))return;
+        Location c=p.getTargetBlockExact(28)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(28).getLocation().add(.5,1,.5);
+        switch(a){
+        case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){d.abilityCooldowns.remove(a);return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);tell(p,"&bRimebrand marked!");}
+        case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){d.abilityCooldowns.remove(a);return;}UUID id=t.getUniqueId();int count=getConfig().getInt(path+".crystals",5);Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
+        case "glacial-cataclysm"->{double r=getConfig().getDouble(path+".radius",6);fx.glacialWarning(c,r);for(int i=0;i<7;i++){final int n=i;Bukkit.getScheduler().runTaskLater(this,()->{Location q=c.clone().add(Math.cos(n*6.28/7)*r*.65,0,Math.sin(n*6.28/7)*r*.65);fx.glacialImpact(q);for(Player t:targetsAt(p,q,2))damage(p,t,getConfig().getDouble(path+".damage",12));},10+n*3);}}
+        case "stoneguard"->{int dur=getConfig().getInt(path+".duration",8);stoneguardUntil.put(p.getUniqueId(),System.currentTimeMillis()+dur*1000L);p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.RESISTANCE,dur*20,1,true,false,false));fx.stoneguard(p.getLocation());}
+        case "faultline"->{Vector v=p.getLocation().getDirection().setY(0).normalize();for(int i=1;i<=getConfig().getInt(path+".range",16);i++){Location q=p.getLocation().clone().add(v.clone().multiply(i));if(!q.getBlock().isPassable())break;fx.faultline(q);for(Player t:targetsAt(p,q,1))damage(p,t,getConfig().getDouble(path+".damage",10));}}
+        case "titans-grasp"->{fx.titansGrasp(c);for(Player t:targetsAt(p,c,getConfig().getDouble(path+".radius",4)))damage(p,t,getConfig().getDouble(path+".damage",18));}
+        case "seed-of-ruin"->{fx.seedBloom(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=getConfig().getInt(path+".duration",8)*2){cancel();return;}List<Player> ts=targetsAt(p,c,getConfig().getDouble(path+".radius",5));if(!ts.isEmpty()){Player t=ts.get(0);fx.thornShot(c,t.getLocation());damage(p,t,getConfig().getDouble(path+".damage",3));}}}.runTaskTimer(this,0,10);}
+        case "verdant-sanctuary"->{int dur=getConfig().getInt(path+".duration",10);double r=getConfig().getDouble(path+".radius",6);fx.verdantSanctuary(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=dur){cancel();return;}for(Player t:Bukkit.getOnlinePlayers())if(t.getWorld().equals(c.getWorld())&&(t.equals(p)||trusted(p.getUniqueId(),t.getUniqueId()))&&t.getLocation().distanceSquared(c)<=r*r)t.setHealth(Math.min(t.getMaxHealth(),t.getHealth()+getConfig().getDouble(path+".heal",1)));fx.verdantPulse(c);}}.runTaskTimer(this,0,20);}
+        case "apex-bloom"->{int dur=getConfig().getInt(path+".duration",10);fx.apexBloom(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=dur){cancel();return;}List<Player> ts=targetsAt(p,c,getConfig().getDouble(path+".range",12));if(!ts.isEmpty()){Player t=ts.get(0);fx.thornShot(c,t.getLocation());damage(p,t,getConfig().getDouble(path+".damage",4));}}}.runTaskTimer(this,0,20);}
+        case "revelation"->{double r=getConfig().getDouble(path+".radius",18);for(Player t:targets(p,r))t.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.GLOWING,getConfig().getInt(path+".duration",5)*20,0,true,false,false));fx.revelation(p.getLocation(),r);}
+        case "radiant-sanctuary"->{int dur=getConfig().getInt(path+".duration",8);fx.radiantSanctuary(p.getLocation());for(Player t:Bukkit.getOnlinePlayers())if(t.getWorld().equals(p.getWorld())&&(t.equals(p)||trusted(p.getUniqueId(),t.getUniqueId()))&&t.getLocation().distanceSquared(p.getLocation())<36)t.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.RESISTANCE,dur*20,0,true,false,false));}
+        case "divine-reversal"->{double v=reversalStored.getOrDefault(p.getUniqueId(),0.0);reversalStored.put(p.getUniqueId(),0.0);int amp=Math.max(0,(int)(Math.min(getConfig().getDouble(path+".shield-cap",12),v*.5)/4)-1);for(Player t:Bukkit.getOnlinePlayers())if(t.getWorld().equals(p.getWorld())&&(t.equals(p)||trusted(p.getUniqueId(),t.getUniqueId()))&&t.getLocation().distanceSquared(p.getLocation())<100)t.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.ABSORPTION,100,amp,true,false,false));fx.divineReversal(p.getLocation());}
+        }
+    }
     private void castVoid(Player p, String a, PlayerData d) {
         switch (a) {
             case "void-collapse" -> {
@@ -1609,7 +1646,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;startRollAnimation(p);return true;}
         if(!admin(sender))return true;
         switch(sub){
-            case "give","random"->{if(args.length<2||(sub.equals("give")&&args.length<3)){tell(sender,"&cUsage: /anomaly "+sub+" <player>"+(sub.equals("give")?" <VOID|VOLTAGE|AIR|PYRO>":""));return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String type=sub.equals("random")?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2].toUpperCase(Locale.ROOT);if(!Set.of("VOID","VOLTAGE","AIR","PYRO").contains(type)){tell(sender,"&cAnomaly must be VOID, VOLTAGE, AIR, or PYRO.");return true;}assign(t,type);tell(sender,"&aAssigned "+type+" and gave "+t.getName()+" the matching Anomaly item.");}
+            case "give","random"->{if(args.length<2||(sub.equals("give")&&args.length<3)){tell(sender,"&cUsage: /anomaly "+sub+" <player>"+(sub.equals("give")?" <VOID|VOLTAGE|AIR|PYRO|FROST|EARTH|NATURE|LIGHT>":""));return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String type=sub.equals("random")?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2].toUpperCase(Locale.ROOT);if(!Set.of("VOID","VOLTAGE","AIR","PYRO","FROST","EARTH","NATURE","LIGHT").contains(type)){tell(sender,"&cAnomaly must be VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, or LIGHT.");return true;}assign(t,type);tell(sender,"&aAssigned "+type+" and gave "+t.getName()+" the matching Anomaly item.");}
             case "rollall"->{int count=0;for(Player t:Bukkit.getOnlinePlayers())if(profile(t.getUniqueId()).anomaly.isBlank()){startRollAnimation(t);count++;}tell(sender,"&aStarted Anomaly rolls for "+count+" eligible online players.");}
             case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int stage=Integer.parseInt(args[2]);if(stage<1||stage>3){tell(sender,"&cStage must be 1, 2, or 3.");return true;}evolve(t,stage);saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
             case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}if(sub.equals("upgrader")&&(args.length<3||!Set.of("2","3").contains(args[2]))){tell(sender,"&cUsage: /anomaly upgrader <player> <2|3>");return true;}if(sub.equals("giveitem")&&args.length<3){tell(sender,"&cUsage: /anomaly giveitem <player> <item>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";if(!Set.of("REROLL","UPGRADER_2","UPGRADER_3","FRAGMENT","CRYSTAL","CORE").contains(kind)){tell(sender,"&cItem must be FRAGMENT, CRYSTAL, CORE, REROLL, or an upgrader.");return true;}Map<Integer,org.bukkit.inventory.ItemStack> leftovers=t.getInventory().addItem(customItem(kind));leftovers.values().forEach(item->t.getWorld().dropItemNaturally(t.getLocation(),item));tell(sender,"&aItem given.");}
