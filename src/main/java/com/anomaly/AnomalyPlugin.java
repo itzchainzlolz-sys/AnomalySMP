@@ -1924,7 +1924,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     Vector away = target.getLocation().toVector().subtract(center.toVector());
                     if (away.lengthSquared() > 0.0001) target.setVelocity(away.normalize().multiply(knockback).setY(0.55));
                 }
-                fx.tempestImpact(center, radius);
+                fx.tempestImpact(player, center, radius);
                 playSound(center, Sound.ENTITY_PHANTOM_FLAP, 1.4f, 0.55f);
                 playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.65f);
                 tell(player, "&bTempest Slam!");
