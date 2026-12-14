@@ -100,7 +100,7 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
 - **VOID**
   - **Void Collapse:** Locks onto the player you are looking at, deals heavy damage to them and nearby enemies in its configured radius, and knocks the target back.
   - **Void Step:** Teleports to a safe, clear position within its range and releases a damaging pulse at the destination.
-  - **Void Domain:** Builds a temporary black-concrete arena around the caster. Players still inside when it seals are trapped for 20 seconds and take seal damage. It refuses unloaded chunks and tile-entity blocks; original blocks are restored when the domain ends, its caster leaves/dies, or the plugin shuts down. A recovery snapshot restores blocks after a server crash.
+  - **Void Domain:** Builds a temporary black-concrete arena around the caster. Enemies still inside when it seals are trapped for 20 seconds and take seal damage; the caster, trusted players, and creative/spectator players are excluded. It refuses unloaded chunks and tile-entity blocks; original blocks are restored when the domain ends, its caster leaves/dies, or the plugin shuts down. A recovery snapshot restores blocks after a server crash.
 - **VOLTAGE**
   - **Lightning Strike:** Stage 1 stores one shot, Stage 2 stores two, and Stage 3 stores three. Each click fires exactly one bolt; the cooldown starts after the last shot.
   - **Flash Dash:** A fast forward dash that damages each player it hits once.
