@@ -1,6 +1,7 @@
 package com.anomaly;
 
 import org.bukkit.*;
+import net.kyori.adventure.text.Component;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.command.*;
@@ -107,6 +108,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         long saveInterval = Math.max(20L, getConfig().getLong("settings.save-interval-seconds", 60L) * 20L);
         getServer().getScheduler().runTaskTimer(this, this::saveAll, saveInterval, saveInterval);
         getServer().getScheduler().runTaskTimer(this, this::tickPassives, 20L, 20L);
+        getServer().getScheduler().runTaskTimer(this, this::tickAbilityCooldownHud, 1L, 5L);
         loadTraderState();
         getServer().getScheduler().runTaskLater(this, this::restoreTrader, 1L);
         getServer().getScheduler().runTaskLater(this, () -> Bukkit.getOnlinePlayers().forEach(p -> { updateVoidAttributes(p); if (profile(p.getUniqueId()).anomaly.isBlank() && !profile(p.getUniqueId()).pendingReroll) startRollAnimation(p); }), 1L);
@@ -143,6 +145,38 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             default -> 99;
         };
     }
+    private void tickAbilityCooldownHud() {
+        long now = System.currentTimeMillis();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            PlayerData d = profile(p.getUniqueId());
+            if (d.anomaly.isBlank() || rollingPlayers.contains(p.getUniqueId())) continue;
+            String left = abilityForInput(d, "left");
+            String right = abilityForInput(d, "right");
+            String third = abilityForInput(d, "offhand");
+            List<String> parts = new ArrayList<>();
+            if (left != null) parts.add("&fL: &d" + hudAbilityName(left) + " " + hudCooldown(d, left, now));
+            if (right != null) parts.add("&fR: &d" + hudAbilityName(right) + " " + hudCooldown(d, right, now));
+            if (third != null) parts.add("&fOFF: &d" + hudAbilityName(third) + " " + hudCooldown(d, third, now));
+            if (!parts.isEmpty()) {
+                String message = String.join(" &8| ", parts);
+                p.sendActionBar(Component.text(ChatColor.translateAlternateColorCodes('&', message)));
+            }
+        }
+    }
+
+    private String hudCooldown(PlayerData d, String ability, long now) {
+        long remaining = d.abilityCooldowns.getOrDefault(ability, 0L) - now;
+        if (remaining <= 0L) return "&aREADY";
+        return "&c" + ((remaining + 999L) / 1000L) + "s";
+    }
+
+    private String hudAbilityName(String ability) {
+        String[] words = ability.split("-");
+        StringJoiner name = new StringJoiner(" ");
+        for (String word : words) name.add(Character.toUpperCase(word.charAt(0)) + word.substring(1));
+        return name.toString();
+    }
+
     private void tickPassives() {
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerData d = profile(p.getUniqueId());
