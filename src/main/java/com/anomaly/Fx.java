@@ -429,7 +429,7 @@ final class Fx {
         puff(Particle.SCULK_SOUL,center,14,0.35,0.45,0.35,0.02);
         for(int i=0;i<8;i++){double a=Math.PI*2*i/8;Location edge=center.clone().add(Math.cos(a)*2.2,Math.sin(a)*0.8,Math.sin(a)*2.2);Vector inward=center.toVector().subtract(edge.toVector());if(inward.lengthSquared()>1.0E-8){inward.normalize();push(Particle.SQUID_INK,edge,inward.getX(),inward.getY(),inward.getZ(),0.22);}}
         sphere(center, 1.8, 32, VOID_LIGHT, VOID_DARK, 1.4f);
-        shockwave(ground, 5.0, 8, VOID_LIGHT, VOID_DARK, Particle.SMOKE);
+        if(particlesOn()&&plugin.isEnabled()) start(new BukkitRunnable(){int t=0;public void run(){t++;double radius=5.0*(1.0-(double)t/8.0);ring(ground,Math.max(.15,radius),8,0.08,t*.18,VOID_LIGHT,VOID_DARK,1.35f);if(t>=8)cancel();}},1L);
         sound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.35f, 1.4f);
         sound(center, Sound.BLOCK_RESPAWN_ANCHOR_DEPLETE, 0.8f, 0.6f);
         // Rising void vortex
