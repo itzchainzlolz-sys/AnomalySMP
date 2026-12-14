@@ -467,13 +467,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         int fragments = Math.max(0, getConfig().getInt("settings.recipes." + tier + "-fragments", stage2 ? 15 : 30));
         int crystals = Math.max(0, getConfig().getInt("settings.recipes." + tier + "-crystals", stage2 ? 10 : 20));
         int cores = Math.max(0, getConfig().getInt("settings.recipes." + tier + "-cores", stage2 ? 3 : 6));
-        double gold = Math.max(0, getConfig().getDouble("settings.recipes." + tier + "-gold", stage2 ? 5000 : 12000));
         org.bukkit.inventory.ItemStack[] matrix = e.getInventory().getMatrix();
         if (countCustomItems(matrix, "FRAGMENT") < fragments || countCustomItems(matrix, "CRYSTAL") < crystals || countCustomItems(matrix, "CORE") < cores) {
             tell(player, "&cThis recipe requires " + fragments + " Fragments, " + crystals + " Void Crystals, and " + cores + " Ancient Cores."); return;
         }
-        if (vaultEconomy() == null) { tell(player, "&cCrafting these upgraders requires Vault and a compatible economy plugin."); return; }
-        if (!withdrawGold(player, gold)) { tell(player, "&cYou do not have enough Gold or the payment failed."); return; }
         consumeMatrixItems(e.getInventory(), "FRAGMENT", fragments);
         consumeMatrixItems(e.getInventory(), "CRYSTAL", crystals);
         consumeMatrixItems(e.getInventory(), "CORE", cores);
@@ -553,64 +550,96 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         TraderHolder holder = new TraderHolder();
         Inventory inventory = Bukkit.createInventory(holder, 27, traderTitle);
         holder.inventory = inventory;
-        inventory.setItem(11, traderOffer("REROLL", "&5Anomaly Reroll Token", getConfig().getDouble("settings.trader.reroll-token-price", 2500), getConfig().getInt("settings.trader.reroll-token-fragments", 0)));
-        inventory.setItem(13, traderOffer("UPGRADER_2", "&dStage 2 Anomaly Upgrader", getConfig().getDouble("settings.trader.stage-2-price", 4000), getConfig().getInt("settings.trader.stage-2-fragments", 10)));
-        inventory.setItem(15, traderOffer("UPGRADER_3", "&5Stage 3 Anomaly Upgrader", getConfig().getDouble("settings.trader.stage-3-price", 10000), getConfig().getInt("settings.trader.stage-3-fragments", 25)));
+        inventory.setItem(10, traderOffer("REROLL", "&5Anomaly Reroll Token", Material.NETHERITE_INGOT, 38, 1));
+        inventory.setItem(12, traderOffer("FRAGMENT", "&dAnomaly Fragments x5", Material.DIAMOND_BLOCK, 16, 5));
+        inventory.setItem(14, traderOffer("CRYSTAL", "&bVoid Crystals x2", Material.NETHERITE_INGOT, 8, 2));
+        inventory.setItem(16, traderOffer("CORE", "&6Ancient Core", Material.NETHERITE_INGOT, 8, 1));
+        int stage2Cost = getConfig().getInt("settings.trader.stage-2-upgrader-cost", 0);
+        int stage3Cost = getConfig().getInt("settings.trader.stage-3-upgrader-cost", 0);
+        if (stage2Cost > 0) inventory.setItem(21, traderOffer("UPGRADER_2", "&dStage 2 Anomaly Upgrader",
+                parseTraderMaterial("settings.trader.stage-2-upgrader-material", "NETHERITE_INGOT"), stage2Cost, 1));
+        else inventory.setItem(21, traderUnavailable("&dStage 2 Anomaly Upgrader"));
+        if (stage3Cost > 0) inventory.setItem(23, traderOffer("UPGRADER_3", "&5Stage 3 Anomaly Upgrader",
+                parseTraderMaterial("settings.trader.stage-3-upgrader-material", "NETHERITE_INGOT"), stage3Cost, 1));
+        else inventory.setItem(23, traderUnavailable("&5Stage 3 Anomaly Upgrader"));
         player.openInventory(inventory);
     }
-    private org.bukkit.inventory.ItemStack traderOffer(String kind, String name, double price, int fragments) {
-        org.bukkit.inventory.ItemStack item = customItem(kind);
+    private Material parseTraderMaterial(String path, String fallback) {
+        Material material = Material.matchMaterial(getConfig().getString(path, fallback));
+        return material == null ? Material.matchMaterial(fallback) : material;
+    }
+    private org.bukkit.inventory.ItemStack traderUnavailable(String name) {
+        org.bukkit.inventory.ItemStack item = new org.bukkit.inventory.ItemStack(Material.BARRIER);
         var meta = item.getItemMeta();
         meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
-        meta.setLore(List.of(ChatColor.GRAY + "Price: " + ChatColor.GOLD + String.format(Locale.US, "%.2f", price) + " Gold",
-                ChatColor.GRAY + "Anomaly Fragments: " + ChatColor.LIGHT_PURPLE + fragments,
+        meta.setLore(List.of(ChatColor.RED + "No price configured by an administrator."));
+        item.setItemMeta(meta);
+        return item;
+    }
+    private org.bukkit.inventory.ItemStack traderOffer(String kind, String name, Material payment, int cost, int quantity) {
+        org.bukkit.inventory.ItemStack item = customItem(kind);
+        item.setAmount(quantity);
+        var meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
+        meta.setLore(List.of(ChatColor.GRAY + "Cost: " + ChatColor.WHITE + cost + " "
+                        + payment.name().toLowerCase(Locale.ROOT).replace('_', ' '),
                 ChatColor.YELLOW + "Click to purchase"));
-        item.setItemMeta(meta); return item;
+        item.setItemMeta(meta);
+        return item;
     }
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private Object vaultEconomy() {
-        try { Class<?> type = Class.forName("net.milkbowl.vault.economy.Economy"); return Bukkit.getServicesManager().load((Class) type); }
-        catch (ReflectiveOperationException | LinkageError ex) { return null; }
-    }
-    private boolean withdrawGold(Player player, double amount) {
-        if (amount <= 0) return true;
-        Object economy = vaultEconomy(); if (economy == null) return false;
-        try {
-            Class<?> type = Class.forName("net.milkbowl.vault.economy.Economy");
-            Object response = type.getMethod("withdrawPlayer", OfflinePlayer.class, double.class).invoke(economy, player, amount);
-            return (boolean) response.getClass().getMethod("transactionSuccess").invoke(response);
-        } catch (ReflectiveOperationException ex) { getLogger().warning("Vault withdrawal failed: " + ex.getMessage()); return false; }
-    }
-    private boolean hasCustomItems(Player player, String kind, int amount) {
+    private boolean hasMaterial(Player player, Material material, int amount) {
         int found = 0;
-        for (org.bukkit.inventory.ItemStack stack : player.getInventory().getContents()) {
-            if (stack == null || !stack.hasItemMeta()) continue;
-            String id = stack.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
-            if (kind.equals(id)) found += stack.getAmount();
+        for (org.bukkit.inventory.ItemStack stack : player.getInventory().getStorageContents()) {
+            if (stack != null && stack.getType() == material) found += stack.getAmount();
         }
         return found >= amount;
     }
-    private void consumeCustomItems(Player player, String kind, int amount) {
-        for (int slot = 0; slot < player.getInventory().getSize() && amount > 0; slot++) {
+    private void consumeMaterial(Player player, Material material, int amount) {
+        for (int slot = 0; slot < player.getInventory().getStorageContents().length && amount > 0; slot++) {
             org.bukkit.inventory.ItemStack stack = player.getInventory().getItem(slot);
-            if (stack == null || !stack.hasItemMeta()) continue;
-            String id = stack.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
-            if (!kind.equals(id)) continue;
-            int take = Math.min(amount, stack.getAmount()); amount -= take;
-            if (take == stack.getAmount()) player.getInventory().setItem(slot, null); else stack.setAmount(stack.getAmount() - take);
+            if (stack == null || stack.getType() != material) continue;
+            int take = Math.min(amount, stack.getAmount());
+            amount -= take;
+            if (take == stack.getAmount()) player.getInventory().setItem(slot, null);
+            else stack.setAmount(stack.getAmount() - take);
         }
     }
+    private boolean canFitItem(Player player, org.bukkit.inventory.ItemStack item) {
+        org.bukkit.inventory.ItemStack[] contents = player.getInventory().getStorageContents();
+        Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(item.clone());
+        player.getInventory().setStorageContents(contents);
+        return leftovers.isEmpty();
+    }
     private void purchaseTraderItem(Player player, String kind) {
-        String base = kind.equals("REROLL") ? "reroll-token" : kind.equals("UPGRADER_2") ? "stage-2" : "stage-3";
-        double price = getConfig().getDouble("settings.trader." + base + "-price", kind.equals("REROLL") ? 2500 : kind.equals("UPGRADER_2") ? 4000 : 10000);
-        int fragments = getConfig().getInt("settings.trader." + base + "-fragments", 0);
+        Material payment;
+        int cost;
+        int quantity = 1;
+        switch (kind) {
+            case "REROLL" -> { payment = Material.NETHERITE_INGOT; cost = 38; }
+            case "FRAGMENT" -> { payment = Material.DIAMOND_BLOCK; cost = 16; quantity = 5; }
+            case "CRYSTAL" -> { payment = Material.NETHERITE_INGOT; cost = 8; quantity = 2; }
+            case "CORE" -> { payment = Material.NETHERITE_INGOT; cost = 8; }
+            case "UPGRADER_2" -> {
+                payment = parseTraderMaterial("settings.trader.stage-2-upgrader-material", "NETHERITE_INGOT");
+                cost = getConfig().getInt("settings.trader.stage-2-upgrader-cost", 0);
+            }
+            case "UPGRADER_3" -> {
+                payment = parseTraderMaterial("settings.trader.stage-3-upgrader-material", "NETHERITE_INGOT");
+                cost = getConfig().getInt("settings.trader.stage-3-upgrader-cost", 0);
+            }
+            default -> { return; }
+        }
         if (!getConfig().getBoolean("settings.trader.enabled", true)) { tell(player, "&cThe Trader is disabled."); return; }
-        if (fragments > 0 && !hasCustomItems(player, "FRAGMENT", fragments)) { tell(player, "&cYou need " + fragments + " Anomaly Fragments."); return; }
-        if (vaultEconomy() == null) { tell(player, "&cPurchases require Vault and a compatible economy plugin."); return; }
-        if (!withdrawGold(player, price)) { tell(player, "&cYou do not have enough Gold or the payment failed."); return; }
-        if (fragments > 0) consumeCustomItems(player, "FRAGMENT", fragments);
-        Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(customItem(kind));
-        leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+        if (cost <= 0) { tell(player, "&cThis item has no price configured yet."); return; }
+        org.bukkit.inventory.ItemStack reward = customItem(kind);
+        reward.setAmount(quantity);
+        if (!hasMaterial(player, payment, cost)) {
+            tell(player, "&cYou need " + cost + " " + payment.name().toLowerCase(Locale.ROOT).replace('_', ' ') + ".");
+            return;
+        }
+        if (!canFitItem(player, reward)) { tell(player, "&cMake room in your inventory first."); return; }
+        consumeMaterial(player, payment, cost);
+        player.getInventory().addItem(reward);
         tell(player, "&aPurchase successful!");
         playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, .8f, 1.3f);
         spawnParticle(Particle.WITCH, player.getLocation().add(0, 1, 0), 25, .4, .5, .4, .05);
@@ -626,7 +655,15 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (!(e.getView().getTopInventory().getHolder() instanceof TraderHolder)) return;
         e.setCancelled(true);
         if (!(e.getWhoClicked() instanceof Player player) || e.getClickedInventory() != e.getView().getTopInventory()) return;
-        switch (e.getRawSlot()) { case 11 -> purchaseTraderItem(player, "REROLL"); case 13 -> purchaseTraderItem(player, "UPGRADER_2"); case 15 -> purchaseTraderItem(player, "UPGRADER_3"); default -> { } }
+        switch (e.getRawSlot()) {
+            case 10 -> purchaseTraderItem(player, "REROLL");
+            case 12 -> purchaseTraderItem(player, "FRAGMENT");
+            case 14 -> purchaseTraderItem(player, "CRYSTAL");
+            case 16 -> purchaseTraderItem(player, "CORE");
+            case 21 -> purchaseTraderItem(player, "UPGRADER_2");
+            case 23 -> purchaseTraderItem(player, "UPGRADER_3");
+            default -> { }
+        }
     }
     @EventHandler public void onTraderInventoryDrag(InventoryDragEvent e) { if (e.getView().getTopInventory().getHolder() instanceof TraderHolder) e.setCancelled(true); }
 
