@@ -13,6 +13,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -62,7 +63,6 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private static final class PlayerData {
         String anomaly = "";
         int stage = 1, kills = 0, deaths = 0;
-        final Map<Integer, String> slots = new HashMap<>();
         final Map<String, Long> abilityCooldowns = new HashMap<>();
         long lastRequest = 0L;
         long chargeStartedAt = System.currentTimeMillis();
@@ -163,7 +163,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (activeRoll != null) activeRoll.cancel();
         rollingPlayers.remove(p.getUniqueId());
         d.anomaly = type.toUpperCase(Locale.ROOT); d.stage = 1; d.kills = 0; d.deaths = 0;
-        d.slots.clear(); d.abilityCooldowns.clear(); d.staticCharged = false; d.pendingReroll = false; d.chargeStartedAt = System.currentTimeMillis();
+        d.abilityCooldowns.clear(); d.staticCharged = false; d.pendingReroll = false; d.chargeStartedAt = System.currentTimeMillis();
         updateVoidAttributes(p);
         p.sendMessage(msg(getConfig().getString("messages.assigned", "&dYour Anomaly is &f%anomaly%&d.").replace("%anomaly%", d.anomaly)));
         spawnParticle(Particle.PORTAL, p.getLocation().add(0, 1, 0), 45, .6, 1, .6, .08);
@@ -340,6 +340,50 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (source instanceof TNTPrimed tnt && tnt.getSource() instanceof Player p) return p;
         if (source instanceof AreaEffectCloud cloud && cloud.getSource() instanceof Player p) return p;
         return null;
+    }
+
+    private String abilityForInput(PlayerData d, String input) {
+        if (d.anomaly.equals("VOID")) {
+            if (d.stage <= 1) return input.equals("left") ? "void-burst" : null;
+            if (d.stage == 2) return input.equals("left") ? "void-burst-plus" : input.equals("right") ? "void-step" : null;
+            return input.equals("left") ? "singularity-burst" : input.equals("right") ? "rift-walk" : input.equals("offhand") ? "black-hole" : null;
+        }
+        if (d.anomaly.equals("VOLTAGE")) {
+            if (d.stage <= 1) return input.equals("left") ? "lightning-strike" : null;
+            if (d.stage == 2) return input.equals("left") ? "lightning-strike-plus" : input.equals("right") ? "flash-dash" : null;
+            return input.equals("left") ? "thunderstorm" : input.equals("right") ? "thunder-dash" : input.equals("offhand") ? "godstrike" : null;
+        }
+        return null;
+    }
+
+    private void activateInput(Player p, String input) {
+        PlayerData d = profile(p.getUniqueId());
+        if (d.anomaly.isBlank()) return;
+        String ability = abilityForInput(d, input);
+        if (ability == null) {
+            tell(p, "&cThat ability unlocks at a higher Anomaly stage.");
+            return;
+        }
+        cast(p, ability);
+    }
+
+    @EventHandler public void onAbilityInteract(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND || !e.getPlayer().isSneaking()) return;
+        if (e.getAction() != org.bukkit.event.block.Action.LEFT_CLICK_AIR
+                && e.getAction() != org.bukkit.event.block.Action.LEFT_CLICK_BLOCK
+                && e.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_AIR
+                && e.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK) return;
+        Player p = e.getPlayer();
+        if (profile(p.getUniqueId()).anomaly.isBlank()) return;
+        e.setCancelled(true);
+        activateInput(p, e.getAction().name().startsWith("LEFT") ? "left" : "right");
+    }
+
+    @EventHandler public void onAbilityOffhand(PlayerSwapHandItemsEvent e) {
+        Player p = e.getPlayer();
+        if (!p.isSneaking() || profile(p.getUniqueId()).anomaly.isBlank()) return;
+        e.setCancelled(true);
+        activateInput(p, "offhand");
     }
 
     @EventHandler public void onInteract(PlayerInteractEvent e) {
@@ -719,7 +763,6 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(!dataFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(dataFile);
         for(String key:y.getKeys(false))try{UUID id=UUID.fromString(key);PlayerData d=new PlayerData();String path=key+".";
             d.anomaly=y.getString(path+"anomaly","");d.stage=y.getInt(path+"stage",1);d.kills=y.getInt(path+"kills",0);d.deaths=y.getInt(path+"deaths",0);d.pendingReroll=y.getBoolean(path+"pending-reroll",false);d.lastRequest=y.getLong(path+"last-request",0L);
-            ConfigurationSection slots=y.getConfigurationSection(path+"slots");if(slots!=null)for(String s:slots.getKeys(false))d.slots.put(Integer.parseInt(s),slots.getString(s));
             ConfigurationSection cds=y.getConfigurationSection(path+"cooldowns");if(cds!=null)for(String s:cds.getKeys(false))d.abilityCooldowns.put(s,cds.getLong(s));
             data.put(id,d);}catch(IllegalArgumentException ignored){}
     }
@@ -731,7 +774,6 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             snapshot.set(path + ".anomaly", d.anomaly); snapshot.set(path + ".stage", d.stage);
             snapshot.set(path + ".kills", d.kills); snapshot.set(path + ".deaths", d.deaths);
             snapshot.set(path + ".pending-reroll", d.pendingReroll); snapshot.set(path + ".last-request", d.lastRequest);
-            for (var slot : d.slots.entrySet()) snapshot.set(path + ".slots." + slot.getKey(), slot.getValue());
             for (var cooldown : d.abilityCooldowns.entrySet()) snapshot.set(path + ".cooldowns." + cooldown.getKey(), cooldown.getValue());
         }
         File target = dataFile; File folder = getDataFolder(); java.util.logging.Logger logger = getLogger();
@@ -762,13 +804,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args) {
-        if(args.length==0){tell(sender,"&d/anomaly roll, cast <ability>, equip <slot> <ability>, castslot <slot>, trust <player>, abilities, give, setstage, upgrader, rerolltoken, cooldown, reset, ability, trader, reload");return true;}
+        if(args.length==0){tell(sender,"&d/anomaly roll, trust <player>, abilities, give, setstage, upgrader, rerolltoken, cooldown, reset, ability, trader, reload");return true;}
         String sub=args[0].toLowerCase(Locale.ROOT);
         if(sub.equals("trust")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;trustCommand(p,args);return true;}
-        if(sub.equals("cast")){if(!(sender instanceof Player p)||args.length<2){tell(sender,"&cUsage: /anomaly cast <ability>");return true;}if(!canUse(p))return true;cast(p,args[1]);return true;}
-        if(sub.equals("abilities")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;PlayerData d=profile(p.getUniqueId());tell(p,"&dAnomaly: &f"+d.anomaly+" &7| Stage "+d.stage+" | Kills "+d.kills+" | Deaths "+d.deaths+" | Death counter "+d.deaths);tell(p,"&dEquipped: &f"+d.slots);return true;}
-        if(sub.equals("equip")){if(!(sender instanceof Player p)||args.length<3){tell(sender,"&cUsage: /anomaly equip <1-3> <ability>");return true;}if(!canUse(p))return true;try{int slot=Integer.parseInt(args[1]);String ability=args[2].toLowerCase(Locale.ROOT).replace('_','-');PlayerData d=profile(p.getUniqueId());if(slot<1||slot>3||!abilityAllowed(d.anomaly,ability)||requiredStage(ability)>d.stage){tell(p,"&cThat ability is not unlocked for your Anomaly or stage.");return true;}d.slots.put(slot,ability);saveAll();tell(p,"&aEquipped "+ability+" in slot "+slot+".");}catch(NumberFormatException ex){tell(p,"&cSlot must be 1, 2, or 3.");}return true;}
-        if(sub.equals("castslot")){if(!(sender instanceof Player p)||args.length<2){tell(sender,"&cUsage: /anomaly castslot <1-3>");return true;}if(!canUse(p))return true;try{String ability=profile(p.getUniqueId()).slots.get(Integer.parseInt(args[1]));if(ability==null){tell(p,"&cThat slot is empty.");return true;}cast(p,ability);}catch(NumberFormatException ex){tell(p,"&cSlot must be 1, 2, or 3.");}return true;}
+        if(sub.equals("abilities")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;PlayerData d=profile(p.getUniqueId());tell(p,"&dAnomaly: &f"+d.anomaly+" &7| Stage "+d.stage+" | Kills "+d.kills+" | Deaths "+d.deaths);tell(p,"&dShift + Left Click: &f"+Objects.toString(abilityForInput(d,"left"),"Locked"));tell(p,"&dShift + Right Click: &f"+Objects.toString(abilityForInput(d,"right"),"Locked"));tell(p,"&dShift + F (Offhand): &f"+Objects.toString(abilityForInput(d,"offhand"),"Locked"));return true;}
         if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;startRollAnimation(p);return true;}
         if(!admin(sender))return true;
         switch(sub){
@@ -778,7 +817,6 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}if(sub.equals("upgrader")&&(args.length<3||!Set.of("2","3").contains(args[2]))){tell(sender,"&cUsage: /anomaly upgrader <player> <2|3>");return true;}if(sub.equals("giveitem")&&args.length<3){tell(sender,"&cUsage: /anomaly giveitem <player> <item>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";if(!Set.of("REROLL","UPGRADER_2","UPGRADER_3","FRAGMENT","CRYSTAL","CORE").contains(kind)){tell(sender,"&cItem must be FRAGMENT, CRYSTAL, CORE, REROLL, or an upgrader.");return true;}Map<Integer,org.bukkit.inventory.ItemStack> leftovers=t.getInventory().addItem(customItem(kind));leftovers.values().forEach(item->t.getWorld().dropItemNaturally(t.getLocation(),item));tell(sender,"&aItem given.");}
             case "reset"->{if(args.length<2){tell(sender,"&cUsage: /anomaly reset <player>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}data.remove(t.getUniqueId());org.bukkit.scheduler.BukkitTask task=rollTasks.remove(t.getUniqueId());if(task!=null)task.cancel();rollingPlayers.remove(t.getUniqueId());updateVoidAttributes(t);saveAll();tell(sender,"&aAnomaly progression reset for "+t.getName()+". Inventory and unrelated player data were not changed.");}
             case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long seconds=Math.max(0,Long.parseLong(args[2]));long end=System.currentTimeMillis()+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
-            case "ability"->{if(args.length<4){tell(sender,"&cUsage: /anomaly ability <player> <slot> <ability>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int slot=Integer.parseInt(args[2]);String ability=args[3].toLowerCase(Locale.ROOT).replace('_','-');PlayerData d=profile(t.getUniqueId());if(slot<1||slot>3||!abilityAllowed(d.anomaly,ability)){tell(sender,"&cInvalid slot or ability for that player's Anomaly.");return true;}d.slots.put(slot,ability);saveAll();tell(sender,"&aEquipped "+ability+" in slot "+slot+" for "+t.getName()+".");}catch(NumberFormatException ex){tell(sender,"&cSlot must be 1, 2, or 3.");}}
             case "reload"->{reloadConfig();registerRecipes();tell(sender,"&aConfiguration reloaded.");for(Player online:Bukkit.getOnlinePlayers())updateVoidAttributes(online);}
             case "trader"->{if(args.length<2){tell(sender,"&cUsage: /anomaly trader <spawn|remove|respawn>");return true;}switch(args[1].toLowerCase(Locale.ROOT)){case "spawn"->{if(!(sender instanceof Player p)){tell(sender,"&cOnly a player can choose the Trader spawn location.");return true;}spawnTrader(p.getLocation());tell(sender,"&aAnomaly Trader spawned.");}case "remove"->{removeTrader();tell(sender,"&aAnomaly Trader removed. Its saved location is kept.");}case "respawn"->{if(traderLocation==null){tell(sender,"&cNo saved Trader location. Use /anomaly trader spawn first.");return true;}spawnTrader(traderLocation);tell(sender,"&aAnomaly Trader respawned.");}default->tell(sender,"&cUsage: /anomaly trader <spawn|remove|respawn>");}}
             default -> tell(sender,"&cUnknown command. Use /anomaly.");
@@ -874,20 +912,16 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> suggestions = new ArrayList<>();
         if (args.length == 1) {
-            suggestions.addAll(List.of("roll", "rollall", "cast", "castslot", "equip", "abilities", "trust",
+            suggestions.addAll(List.of("roll", "rollall", "abilities", "trust",
                     "give", "random", "setstage", "upgrader", "rerolltoken", "cooldown", "reset", "giveitem",
                     "ability", "trader", "reload"));
         } else {
             String sub = args[0].toLowerCase(Locale.ROOT);
             if (args.length == 2) {
                 switch (sub) {
-                    case "cast" -> suggestions.addAll(List.of("void-burst", "void-burst-plus", "void-step", "singularity-burst",
-                            "rift-walk", "black-hole", "lightning-strike", "lightning-strike-plus", "flash-dash",
-                            "thunderstorm", "thunder-dash", "godstrike"));
-                    case "equip", "castslot" -> suggestions.addAll(List.of("1", "2", "3"));
                     case "trader" -> suggestions.addAll(List.of("spawn", "remove", "respawn"));
                     case "trust" -> { suggestions.addAll(List.of("accept", "deny", "remove", "list", "requests")); Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName())); }
-                    case "give", "random", "setstage", "upgrader", "rerolltoken", "cooldown", "reset", "giveitem", "ability" ->
+                    case "give", "random", "setstage", "upgrader", "rerolltoken", "cooldown", "reset", "giveitem" ->
                             Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName()));
                 }
             } else if (args.length == 3) {
@@ -895,16 +929,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     case "give" -> suggestions.addAll(List.of("VOID", "VOLTAGE"));
                     case "upgrader" -> suggestions.addAll(List.of("2", "3"));
                     case "giveitem" -> suggestions.addAll(List.of("FRAGMENT", "CRYSTAL", "CORE", "REROLL", "UPGRADER_2", "UPGRADER_3"));
-                    case "equip" -> suggestions.addAll(List.of("void-burst", "void-burst-plus", "void-step", "singularity-burst",
-                            "rift-walk", "black-hole", "lightning-strike", "lightning-strike-plus", "flash-dash",
-                            "thunderstorm", "thunder-dash", "godstrike"));
-                    case "ability" -> suggestions.addAll(List.of("1", "2", "3"));
                     case "trust" -> Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName()));
                 }
-            } else if (args.length == 4 && sub.equals("ability")) {
-                suggestions.addAll(List.of("void-burst", "void-burst-plus", "void-step", "singularity-burst",
-                        "rift-walk", "black-hole", "lightning-strike", "lightning-strike-plus", "flash-dash",
-                        "thunderstorm", "thunder-dash", "godstrike"));
             } else if (args.length == 3 && sub.equals("cooldown")) {
                 suggestions.addAll(List.of("0", "10", "30", "60"));
             }
