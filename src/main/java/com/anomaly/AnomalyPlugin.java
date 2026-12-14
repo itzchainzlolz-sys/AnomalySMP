@@ -735,11 +735,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     return;
                 }
                 Location center = target.getLocation().add(0, 1, 0);
-                Particle.DustOptions voidPurple = new Particle.DustOptions(Color.fromRGB(105, 0, 190), 2.2f);
-                Particle.DustOptions voidBlack = new Particle.DustOptions(Color.fromRGB(12, 5, 20), 2.0f);
+                Particle.DustOptions voidPurple = new Particle.DustOptions(Color.fromRGB(105, 0, 190), 1.45f);
+                Particle.DustOptions voidBlack = new Particle.DustOptions(Color.fromRGB(12, 5, 20), 1.35f);
                 if (center.getWorld() != null && getConfig().getBoolean("settings.effects.particles-enabled", true)) {
-                    center.getWorld().spawnParticle(Particle.DUST, center, 220, 1.35, 1.15, 1.35, 0, voidPurple);
-                    center.getWorld().spawnParticle(Particle.DUST, center, 220, 1.35, 1.15, 1.35, 0, voidBlack);
+                    center.getWorld().spawnParticle(Particle.DUST, center, 85, 0.75, 0.8, 0.75, 0, voidPurple);
+                    center.getWorld().spawnParticle(Particle.DUST, center, 85, 0.75, 0.8, 0.75, 0, voidBlack);
                 }
                 damage(p, target, damageAmount);
                 Vector outward = target.getLocation().toVector().subtract(p.getLocation().toVector());
