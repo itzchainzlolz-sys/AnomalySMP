@@ -332,6 +332,10 @@ final class Fx {
             case "VOLTAGE" -> VOLT_BLUE;
             case "AIR" -> AIR_WHITE;
             case "PYRO" -> PYRO_ORANGE;
+            case "FROST" -> Color.fromRGB(100, 220, 255);
+            case "EARTH" -> Color.fromRGB(145, 105, 65);
+            case "NATURE" -> Color.fromRGB(65, 205, 95);
+            case "LIGHT" -> Color.fromRGB(255, 240, 150);
             default -> Color.WHITE;
         };
         // Keep each orbit strand a single, consistent color.
@@ -855,7 +859,7 @@ final class Fx {
     void stoneguard(Location c){ring(c,1.3,36,0,0,EARTH,EARTH,1.6f);puff(Particle.BLOCK_CRUMBLE,c,25,.6,.8,.6,Material.STONE.createBlockData());sound(c,Sound.BLOCK_DEEPSLATE_BREAK,.9f,.8f);}
     void faultline(Location c){dust(c,12,.4,.08,.4,EARTH,1.5f);puff(Particle.BLOCK_CRUMBLE,c,8,.3,.15,.3,Material.COBBLED_DEEPSLATE.createBlockData());}
     void titansGrasp(Location c){ring(c,4,60,0,0,EARTH,EARTH,2f);puff(Particle.BLOCK_CRUMBLE,c,80,2,.3,2,Material.STONE.createBlockData());puff(Particle.CLOUD,c,30,1,.3,1,.04);sound(c,Sound.ENTITY_IRON_GOLEM_ATTACK,1,.6f);}
-    void seedBloom(Location c){puff(Particle.HAPPY_VILLAGER,c,18,.3,.4,.3,.05);puff(Particle.COMPOSTER,c,18,.3,.3,.3,.03);dust(c,16,.35,.2,.35,NATURE,1.3f);sound(c,Sound.BLOCK_CROP_PLANTED,.8f,1.2f);}
+    void seedBloom(Location c){puff(Particle.HAPPY_VILLAGER,c,18,.3,.4,.3,.05);puff(Particle.COMPOSTER,c,18,.3,.3,.3,.03);dust(c,16,.35,.2,.35,NATURE,1.3f);sound(c,Sound.ITEM_CROP_PLANT,.8f,1.2f);}
     void thornShot(Location a,Location b){if(!ok(a)||!ok(b))return;Vector v=b.toVector().subtract(a.toVector());double len=Math.min(24,v.length());if(len<.1)return;v.normalize();for(double d=0;d<len;d+=.4)dust(a.clone().add(v.clone().multiply(d)),2,.03,.03,.03,NATURE,1.3f);puff(Particle.CRIT,b,8,.2,.2,.2,.02);}
     void verdantSanctuary(Location c){ring(c,6,56,0,0,NATURE,NATURE,1.7f);puff(Particle.HAPPY_VILLAGER,c,45,2,1,2,.04);sound(c,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.8f,1.4f);}
     void verdantPulse(Location c){ring(c,6,28,0,0,NATURE,NATURE,1.2f);puff(Particle.COMPOSTER,c,12,2,.4,2,.02);}
