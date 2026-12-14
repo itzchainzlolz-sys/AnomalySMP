@@ -369,6 +369,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler public void onAbilityInteract(PlayerInteractEvent e) {
         if (e.getHand() != EquipmentSlot.HAND || !e.getPlayer().isSneaking()) return;
+        if (e.getItem() != null && e.getItem().hasItemMeta()
+                && e.getItem().getItemMeta().getPersistentDataContainer().has(itemKey, PersistentDataType.STRING)) return;
         if (e.getAction() != org.bukkit.event.block.Action.LEFT_CLICK_AIR
                 && e.getAction() != org.bukkit.event.block.Action.LEFT_CLICK_BLOCK
                 && e.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_AIR
@@ -804,7 +806,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args) {
-        if(args.length==0){tell(sender,"&d/anomaly roll, trust <player>, abilities, give, setstage, upgrader, rerolltoken, cooldown, reset, ability, trader, reload");return true;}
+        if(args.length==0){tell(sender,"&d/anomaly roll, trust <player>, abilities, give, setstage, upgrader, rerolltoken, cooldown, reset, trader, reload");return true;}
         String sub=args[0].toLowerCase(Locale.ROOT);
         if(sub.equals("trust")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;trustCommand(p,args);return true;}
         if(sub.equals("abilities")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;PlayerData d=profile(p.getUniqueId());tell(p,"&dAnomaly: &f"+d.anomaly+" &7| Stage "+d.stage+" | Kills "+d.kills+" | Deaths "+d.deaths);tell(p,"&dShift + Left Click: &f"+Objects.toString(abilityForInput(d,"left"),"Locked"));tell(p,"&dShift + Right Click: &f"+Objects.toString(abilityForInput(d,"right"),"Locked"));tell(p,"&dShift + F (Offhand): &f"+Objects.toString(abilityForInput(d,"offhand"),"Locked"));return true;}
@@ -914,7 +916,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (args.length == 1) {
             suggestions.addAll(List.of("roll", "rollall", "abilities", "trust",
                     "give", "random", "setstage", "upgrader", "rerolltoken", "cooldown", "reset", "giveitem",
-                    "ability", "trader", "reload"));
+                    "trader", "reload"));
         } else {
             String sub = args[0].toLowerCase(Locale.ROOT);
             if (args.length == 2) {
