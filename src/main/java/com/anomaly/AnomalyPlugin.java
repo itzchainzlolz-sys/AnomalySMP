@@ -746,14 +746,22 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-step" -> {
                 int cooldown = getConfig().getInt("settings.abilities.void.void-step.cooldown", 12);
                 if (!ready(p, d, a, cooldown)) return;
-                double distance = 10.0;
-                Location destination = safeDestination(p, distance);
-                if (destination == null) { tell(p, "&cNo safe landing spot."); d.abilityCooldowns.remove(a); return; }
-                Location old = p.getLocation();
-                spawnParticle(Particle.REVERSE_PORTAL, old, 50, .5, 1, .5, .1);
-                p.teleport(destination);
-                spawnParticle(Particle.PORTAL, destination, 60, .5, 1, .5, .1);
-                playSound(destination, Sound.ENTITY_ENDERMAN_TELEPORT, 1, 1);
+                Location destination = safeDestination(p, 10.0);
+                if (destination == null) {
+                    tell(p, "&cNo clear teleport spot within 10 blocks.");
+                    d.abilityCooldowns.remove(a);
+                    return;
+                }
+                Location old = p.getLocation().clone();
+                spawnParticle(Particle.REVERSE_PORTAL, old.clone().add(0, .9, 0), 50, .5, 1, .5, .1);
+                if (!p.teleport(destination)) {
+                    tell(p, "&cVoid Step was blocked.");
+                    d.abilityCooldowns.remove(a);
+                    return;
+                }
+                spawnParticle(Particle.PORTAL, destination.clone().add(0, .9, 0), 60, .5, 1, .5, .1);
+                playSound(old, Sound.ENTITY_ENDERMAN_TELEPORT, 1, .8f);
+                playSound(destination, Sound.ENTITY_ENDERMAN_TELEPORT, 1, 1.2f);
             }
             case "void-domain" -> {
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.void.void-domain.cooldown", 90))) return;
@@ -915,22 +923,28 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private Location safeDestination(Player p, double distance) {
         Location start = p.getLocation();
-        Vector direction = start.getDirection().normalize();
+        // Void Step follows the direction the player is facing horizontally; looking up/down
+        // must never change the destination height.
+        Vector direction = start.getDirection().setY(0);
         if (direction.lengthSquared() < 0.0001) return null;
+        direction.normalize();
 
-        // Always target the exact point 10 blocks along the player's full look direction.
-        Location destination = start.clone().add(direction.multiply(10.0));
-        destination.setYaw(start.getYaw());
-        destination.setPitch(start.getPitch());
+        // Try the farthest clear point first, then shorten the teleport if obstructed.
+        for (double travelled = Math.max(1.0, distance); travelled >= 1.0; travelled -= 0.5) {
+            Location destination = start.clone().add(direction.clone().multiply(travelled));
+            destination.setYaw(start.getYaw());
+            destination.setPitch(start.getPitch());
 
-        Material feet = destination.getBlock().getType();
-        Material head = destination.clone().add(0, 1, 0).getBlock().getType();
-        boolean safe = destination.getBlock().isPassable()
-                && destination.clone().add(0, 1, 0).getBlock().isPassable()
-                && feet != Material.LAVA && feet != Material.FIRE && feet != Material.SOUL_FIRE
-                && feet != Material.CACTUS && feet != Material.MAGMA_BLOCK && feet != Material.POWDER_SNOW
-                && head != Material.LAVA && head != Material.FIRE && head != Material.SOUL_FIRE;
-        return start.getWorld().getWorldBorder().isInside(destination) && safe ? destination : null;
+            Material feet = destination.getBlock().getType();
+            Material head = destination.clone().add(0, 1, 0).getBlock().getType();
+            boolean safe = destination.getBlock().isPassable()
+                    && destination.clone().add(0, 1, 0).getBlock().isPassable()
+                    && feet != Material.LAVA && feet != Material.FIRE && feet != Material.SOUL_FIRE
+                    && feet != Material.CACTUS && feet != Material.MAGMA_BLOCK && feet != Material.POWDER_SNOW
+                    && head != Material.LAVA && head != Material.FIRE && head != Material.SOUL_FIRE;
+            if (start.getWorld().getWorldBorder().isInside(destination) && safe) return destination;
+        }
+        return null;
     }
 
     private void performDash(Player player, double distance, double hitDamage, boolean overcharged) {
