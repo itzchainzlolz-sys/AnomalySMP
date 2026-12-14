@@ -266,7 +266,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
     }
 
-    private boolean trusted(UUID a, UUID b) { return trusts.getOrDefault(a, Set.of()).contains(b) && trusts.getOrDefault(b, Set.of()).contains(a); }
+    private boolean trusted(UUID a, UUID b) { return getConfig().getBoolean("settings.trust.enabled", true) && trusts.getOrDefault(a, Set.of()).contains(b) && trusts.getOrDefault(b, Set.of()).contains(a); }
     @EventHandler public void onDamage(EntityDamageByEntityEvent e) {
         if (!(e.getEntity() instanceof LivingEntity victimEntity)) return;
         Player victim = victimEntity instanceof Player player ? player : null;
@@ -750,28 +750,90 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }return true;
     }
 
-    private void trustCommand(Player p,String[] a) {
-        if(a.length<2){tell(p,"&cUsage: /anomaly trust <player|accept|deny|remove|list|requests>");return;}
-        String action=a[1].toLowerCase(Locale.ROOT);UUID id=p.getUniqueId();
-        if(!getConfig().getBoolean("settings.trust.enabled", true)){tell(p,"&cThe Trust System is disabled.");return;}
-        if(action.equals("list")){Set<UUID> set=trusts.getOrDefault(id,Set.of());tell(p,"&dTrusted: &f"+set.stream().map(u->{OfflinePlayer o=Bukkit.getOfflinePlayer(u);return o.getName()==null?u.toString():o.getName();}).toList());return;}
-        if(action.equals("requests")){tell(p,"&dPending requests: &f"+requests.getOrDefault(id,Map.of()).keySet().stream().map(u->Bukkit.getOfflinePlayer(u).getName()).toList());return;}
-        if(a.length<3){tell(p,"&cSpecify a player.");return;}
-        Player other=online(a[2]);if(other==null){tell(p,"&cThat player must be online.");return;}UUID oid=other.getUniqueId();
-        if(action.equals("accept")){Long expiry=requests.getOrDefault(id,Map.of()).get(oid);if(expiry==null||expiry<System.currentTimeMillis()){tell(p,"&cNo valid request from that player.");return;}int max=getConfig().getInt("settings.trust.max-trusted-players",0);if(max>0&&(trusts.getOrDefault(id,Set.of()).size()>=max||trusts.getOrDefault(oid,Set.of()).size()>=max)){requests.getOrDefault(id,Map.of()).remove(oid);saveTrusts();tell(p,"&cOne of you has reached the trust limit.");return;}requests.get(id).remove(oid);trusts.computeIfAbsent(id,k->new HashSet<>()).add(oid);trusts.computeIfAbsent(oid,k->new HashSet<>()).add(id);saveTrusts();tell(p,"&aYou are now mutually trusted with "+other.getName()+".");tell(other,"&a"+p.getName()+" accepted your trust request.");}
-        else if(action.equals("deny")){Map<UUID,Long> r=requests.get(id);if(r!=null)r.remove(oid);saveTrusts();tell(p,"&7Request denied.");}
-        else if(action.equals("remove")){Set<UUID>s=trusts.get(id);if(s!=null)s.remove(oid);s=trusts.get(oid);if(s!=null)s.remove(id);saveTrusts();tell(p,"&cTrust removed.");}
-        else {if(oid.equals(id)){tell(p,"&cYou cannot trust yourself.");return;}long now=System.currentTimeMillis();PlayerData d=profile(id);
-            if(trusted(id,oid)){tell(p,"&cAlready trusted.");return;}
-            int max=getConfig().getInt("settings.trust.max-trusted-players",0);
-            if(max>0 && (trusts.getOrDefault(id,Set.of()).size()>=max || trusts.getOrDefault(oid,Set.of()).size()>=max)){tell(p,"&cOne of you has reached the trust limit.");return;}
-            Map<UUID,Long> pending=requests.computeIfAbsent(oid,k->new HashMap<>());
-            Long existing=pending.get(id);if(existing!=null&&existing>now){tell(p,"&cYou already have a pending request to that player.");return;}
-            int maxPending=getConfig().getInt("settings.trust.max-pending-requests",10);
-            long pendingCount=pending.values().stream().filter(expiry->expiry>now).count();
-            if(maxPending>0&&pendingCount>=maxPending){tell(p,"&cThat player has too many pending trust requests.");return;}
-            if(now-d.lastRequest<getConfig().getLong("settings.trust.request-cooldown-seconds",15)*1000L){tell(p,"&cWait before sending another request.");return;}
-            d.lastRequest=now;pending.put(id,now+getConfig().getLong("settings.trust.request-expiry-seconds",120)*1000L);saveTrusts();tell(p,"&aTrust request sent to "+other.getName()+".");tell(other,"&d"+p.getName()+" wants to trust you. Use /anomaly trust accept "+p.getName()+".");}
+    private void trustCommand(Player p, String[] args) {
+        if (args.length < 2) { tell(p, "&cUsage: /anomaly trust <player|accept|deny|remove|list|requests>"); return; }
+        String action = args[1].toLowerCase(Locale.ROOT);
+        UUID id = p.getUniqueId();
+        if (!getConfig().getBoolean("settings.trust.enabled", true)) { tell(p, "&cThe Trust System is disabled."); return; }
+
+        if (action.equals("list")) {
+            Set<UUID> set = trusts.getOrDefault(id, Set.of());
+            tell(p, "&dTrusted: &f" + set.stream().map(uuid -> {
+                OfflinePlayer offline = Bukkit.getOfflinePlayer(uuid);
+                return offline.getName() == null ? uuid.toString() : offline.getName();
+            }).toList());
+            return;
+        }
+        if (action.equals("requests")) {
+            Map<UUID, Long> pending = requests.getOrDefault(id, Map.of());
+            long now = System.currentTimeMillis();
+            tell(p, "&dPending requests: &f" + pending.entrySet().stream().filter(entry -> entry.getValue() > now)
+                    .map(entry -> { String name = Bukkit.getOfflinePlayer(entry.getKey()).getName(); return name == null ? entry.getKey().toString() : name; }).toList());
+            return;
+        }
+        if (args.length < 3) { tell(p, "&cSpecify a player."); return; }
+
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[2]);
+        UUID otherId = target.getUniqueId();
+        Player other = target.getPlayer();
+        if (otherId.equals(id)) { tell(p, "&cYou cannot trust yourself."); return; }
+
+        if (action.equals("accept")) {
+            Map<UUID, Long> pending = requests.get(id);
+            Long expiry = pending == null ? null : pending.get(otherId);
+            if (expiry == null || expiry < System.currentTimeMillis()) {
+                if (pending != null) pending.remove(otherId);
+                saveTrusts(); tell(p, "&cNo valid request from that player."); return;
+            }
+            int max = getConfig().getInt("settings.trust.max-trusted-players", 0);
+            if (max > 0 && (trusts.getOrDefault(id, Set.of()).size() >= max || trusts.getOrDefault(otherId, Set.of()).size() >= max)) {
+                pending.remove(otherId); saveTrusts(); tell(p, "&cOne of you has reached the trust limit."); return;
+            }
+            pending.remove(otherId);
+            trusts.computeIfAbsent(id, key -> new HashSet<>()).add(otherId);
+            trusts.computeIfAbsent(otherId, key -> new HashSet<>()).add(id);
+            saveTrusts();
+            tell(p, "&aYou are now mutually trusted with " + (target.getName() == null ? args[2] : target.getName()) + ".");
+            if (other != null) tell(other, "&a" + p.getName() + " accepted your trust request.");
+            return;
+        }
+        if (action.equals("deny")) {
+            Map<UUID, Long> pending = requests.get(id);
+            if (pending != null) pending.remove(otherId);
+            saveTrusts(); tell(p, "&7Request denied.");
+            if (other != null) tell(other, "&c" + p.getName() + " denied your trust request.");
+            return;
+        }
+        if (action.equals("remove")) {
+            Set<UUID> mine = trusts.get(id); if (mine != null) mine.remove(otherId);
+            Set<UUID> theirs = trusts.get(otherId); if (theirs != null) theirs.remove(id);
+            saveTrusts(); tell(p, "&cMutual trust removed.");
+            if (other != null) tell(other, "&c" + p.getName() + " removed mutual trust.");
+            return;
+        }
+
+        if (other == null || !other.isOnline()) { tell(p, "&cThat player must be online to receive a new request."); return; }
+        long now = System.currentTimeMillis();
+        PlayerData d = profile(id);
+        if (trusted(id, otherId)) { tell(p, "&cAlready trusted."); return; }
+        int max = getConfig().getInt("settings.trust.max-trusted-players", 0);
+        if (max > 0 && (trusts.getOrDefault(id, Set.of()).size() >= max || trusts.getOrDefault(otherId, Set.of()).size() >= max)) {
+            tell(p, "&cOne of you has reached the trust limit."); return;
+        }
+        Map<UUID, Long> pending = requests.computeIfAbsent(otherId, key -> new HashMap<>());
+        Long existing = pending.get(id);
+        if (existing != null && existing > now) { tell(p, "&cYou already have a pending request to that player."); return; }
+        int maxPending = getConfig().getInt("settings.trust.max-pending-requests", 10);
+        long pendingCount = pending.values().stream().filter(expiry -> expiry > now).count();
+        if (maxPending > 0 && pendingCount >= maxPending) { tell(p, "&cThat player has too many pending trust requests."); return; }
+        if (now - d.lastRequest < getConfig().getLong("settings.trust.request-cooldown-seconds", 15) * 1000L) {
+            tell(p, "&cWait before sending another request."); return;
+        }
+        d.lastRequest = now;
+        pending.put(id, now + getConfig().getLong("settings.trust.request-expiry-seconds", 120) * 1000L);
+        saveTrusts();
+        tell(p, "&aTrust request sent to " + other.getName() + ".");
+        tell(other, "&d" + p.getName() + " wants to trust you. Use /anomaly trust accept " + p.getName() + ".");
     }
 
     @Override public List<String> onTabComplete(CommandSender s,Command c,String a,String[] args) {
