@@ -327,11 +327,15 @@ final class Fx {
 
     void rerollOrbitPoint(Location at, String anomaly, int index) {
         if (!ok(at)) return;
-        Color primary = themePrimary(anomaly);
-        Color secondary = themeSecondary(anomaly);
-        blend(at, 2, 0.025, 0.025, 0.025, primary, secondary, 1.35f);
+        Color color = switch (anomaly) {
+            case "VOID" -> VOID_LIGHT;
+            case "VOLTAGE" -> VOLT_BLUE;
+            case "AIR" -> AIR_WHITE;
+            case "PYRO" -> PYRO_ORANGE;
+            default -> Color.WHITE;
+        };
+        dust(at, 2, 0.025, 0.025, 0.025, color, 1.35f);
         puff(themeParticle(anomaly), at, 1, 0.015, 0.025, 0.015, 0.005);
-        if (index % 2 == 0) dust(at, 1, 0.015, 0.02, 0.015, secondary, 1.0f);
     }
 
     void rerollPoint(Location at, int index) {
