@@ -558,7 +558,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         boolean touchesAnomaly=e.getRawSlots().stream().anyMatch(raw->isAnomalyItem(e.getView().getItem(raw)));
         if(!carriesAnomaly&&!touchesAnomaly) return;
         int offhandRaw=e.getView().getTopInventory().getSize()+40;
-        if(carriesAnomaly&&e.getRawSlots().size()==1&&e.getRawSlots().contains(offhandRaw)) return;
+        if(carriesAnomaly&&e.getRawSlots().size()==1&&e.getRawSlots().contains(offhandRaw)) {
+            if (e.getWhoClicked() instanceof Player player) anomalyCursorOrigins.remove(player.getUniqueId());
+            return;
+        }
         e.setCancelled(true);
     }
 
