@@ -1248,7 +1248,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){refundCooldown(d,a);return;}UUID id=t.getUniqueId();int count=getConfig().getInt(path+".crystals",5);Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
         case "glacial-cataclysm"->{double r=getConfig().getDouble(path+".radius",6);fx.glacialWarning(c,r);for(int i=0;i<7;i++){final int n=i;Bukkit.getScheduler().runTaskLater(this,()->{Location q=c.clone().add(Math.cos(n*6.28/7)*r*.65,0,Math.sin(n*6.28/7)*r*.65);fx.glacialImpact(q);for(Player t:targetsAt(p,q,2))damage(p,t,getConfig().getDouble(path+".damage",12));},10+n*3);}}
         case "stoneguard"->{int dur=getConfig().getInt(path+".duration",8);stoneguardUntil.put(p.getUniqueId(),System.currentTimeMillis()+dur*1000L);fx.stoneguard(p.getLocation());}
-        case "faultline"->{Vector v=p.getLocation().getDirection().setY(0); if (v.lengthSquared() < 1.0E-8) { double yaw=Math.toRadians(p.getLocation().getYaw()); v=new Vector(-Math.sin(yaw),0,Math.cos(yaw)); } v.normalize(); Set<UUID> hit=new HashSet<>();for(int i=1;i<=getConfig().getInt(path+".range",16);i++){Location q=p.getLocation().clone().add(v.clone().multiply(i));if(!q.getBlock().isPassable())break;fx.faultline(q);for(Player t:targetsAt(p,q,1))if(hit.add(t.getUniqueId()))damage(p,t,getConfig().getDouble(path+".damage",10));}}
+        case "faultline"->{Vector v=p.getLocation().getDirection().setY(0); if (!Double.isFinite(v.getX()) || !Double.isFinite(v.getZ()) || !Double.isFinite(v.lengthSquared()) || v.lengthSquared() < 1.0E-8) { double yaw=Math.toRadians(p.getLocation().getYaw()); v=new Vector(-Math.sin(yaw),0,Math.cos(yaw)); } v.normalize(); Set<UUID> hit=new HashSet<>();for(int i=1;i<=getConfig().getInt(path+".range",16);i++){Location q=p.getLocation().clone().add(v.clone().multiply(i));if(!q.getBlock().isPassable())break;fx.faultline(q);for(Player t:targetsAt(p,q,1))if(hit.add(t.getUniqueId()))damage(p,t,getConfig().getDouble(path+".damage",10));}}
         case "titans-grasp"->{fx.titansGrasp(c);for(Player t:targetsAt(p,c,getConfig().getDouble(path+".radius",4)))damage(p,t,getConfig().getDouble(path+".damage",18));}
         case "seed-of-ruin"->{fx.seedBloom(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=getConfig().getInt(path+".duration",8)*2){cancel();return;}List<Player> ts=targetsAt(p,c,getConfig().getDouble(path+".radius",5));if(!ts.isEmpty()){Player t=ts.get(0);fx.thornShot(c,t.getLocation());damage(p,t,getConfig().getDouble(path+".damage",3));}}}.runTaskTimer(this,0,10);}
         case "verdant-sanctuary"->{int dur=getConfig().getInt(path+".duration",10);double r=getConfig().getDouble(path+".radius",6);fx.verdantSanctuary(c);new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){if(n++>=dur){cancel();return;}for(Player t:Bukkit.getOnlinePlayers())if(t.getWorld().equals(c.getWorld())&&(t.equals(p)||trusted(p.getUniqueId(),t.getUniqueId()))&&t.getLocation().distanceSquared(c)<=r*r)t.setHealth(Math.min(t.getMaxHealth(),t.getHealth()+getConfig().getDouble(path+".heal",1)));fx.verdantPulse(c);}}.runTaskTimer(this,0,20);}
@@ -1506,7 +1506,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Location start = player.getLocation();
         // Follow the camera direction directly; no block/entity target is required.
         Vector direction = player.getEyeLocation().getDirection();
-        if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getY()) || !Double.isFinite(direction.getZ()) || direction.lengthSquared() < 0.0001) {
+        if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getY()) || !Double.isFinite(direction.getZ())
+                || !Double.isFinite(direction.lengthSquared()) || direction.lengthSquared() < 0.0001) {
             double yaw = Math.toRadians(start.getYaw());
             direction = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
         }
@@ -1527,7 +1528,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location aheadHead = ahead.clone().add(0, 1, 0);
                 if (!isSafePlayerSpace(world, ahead)) {
                     Vector velocity = player.getVelocity();
-                    player.setVelocity(new Vector(0, velocity.getY(), 0));
+                    player.setVelocity(new Vector(0, finiteOr(velocity.getY(), 0.0), 0));
                     cancel();
                     return;
                 }
@@ -1578,8 +1579,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         airDoubleJumpCooldowns.put(id, now + cooldown);
         player.setAllowFlight(false);
         Vector forward = player.getLocation().getDirection().setY(0);
-        if (forward.lengthSquared() < 0.0001) forward = player.getVelocity().setY(0);
-        if (forward.lengthSquared() < 0.0001) forward = new Vector(0, 0, 1);
+        if (!Double.isFinite(forward.getX()) || !Double.isFinite(forward.getZ())
+                || !Double.isFinite(forward.lengthSquared()) || forward.lengthSquared() < 0.0001) {
+            forward = player.getVelocity().setY(0);
+        }
+        if (!Double.isFinite(forward.getX()) || !Double.isFinite(forward.getZ())
+                || !Double.isFinite(forward.lengthSquared()) || forward.lengthSquared() < 0.0001) {
+            forward = new Vector(0, 0, 1);
+        }
         forward.normalize().multiply(finiteOr(getConfig().getDouble("air.double-jump-forward-boost", 1.05), 1.05));
         Vector velocity = player.getVelocity();
         velocity.setX(forward.getX());
@@ -1776,7 +1783,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location ahead = current.clone().add(direction.clone().multiply(1.0));
                 if (!isSafePlayerSpace(world, ahead)) {
                     Vector velocity = player.getVelocity();
-                    player.setVelocity(new Vector(0, velocity.getY(), 0));
+                    player.setVelocity(new Vector(0, finiteOr(velocity.getY(), 0.0), 0));
                     cancel();
                     return;
                 }
@@ -1796,7 +1803,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Vector end = target.toVector();
         Vector direction = end.clone().subtract(start);
         double length = direction.length();
-        if (length < 0.1) return;
+        if (!Double.isFinite(length) || length < 0.1) return;
         Vector forward = direction.clone().normalize();
         Vector reference = Math.abs(forward.getY()) < 0.9 ? new Vector(0, 1, 0) : new Vector(1, 0, 0);
         Vector side = forward.clone().crossProduct(reference).normalize();
