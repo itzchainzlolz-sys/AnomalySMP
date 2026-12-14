@@ -213,13 +213,31 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         d.pendingReroll = true; saveAll();
         rollingPlayers.add(player.getUniqueId());
         player.sendTitle(ChatColor.DARK_PURPLE + "REROLLING", ChatColor.LIGHT_PURPLE + "The Void is reshaping your fate...", 2, 30, 5);
+        player.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.LEVITATION, 45, 0, true, false, false));
         spawnParticle(Particle.PORTAL, player.getLocation().add(0, 1, 0), 90, .8, 1, .8, .12);
         playSound(player.getLocation(), Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1f, .7f);
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int ticks = 0;
+            @Override public void run() {
+                if (!player.isOnline() || ticks++ >= 20) { cancel(); return; }
+                Location center = player.getLocation();
+                double rotation = ticks * 0.42;
+                for (int i = 0; i < 18; i++) {
+                    double angle = rotation + (Math.PI * 2.0 * i / 18.0);
+                    double x = Math.cos(angle) * 0.85;
+                    double z = Math.sin(angle) * 0.85;
+                    double y = 0.45 + (i % 3) * 0.48;
+                    player.getWorld().spawnParticle(Particle.PORTAL, center.clone().add(x, y, z), 2, 0.04, 0.05, 0.04, 0.01);
+                    if (i % 3 == 0) player.getWorld().spawnParticle(Particle.DRAGON_BREATH, center.clone().add(x, y, z), 1, 0.02, 0.03, 0.02, 0.005);
+                }
+            }
+        }.runTaskTimer(this, 0L, 2L);
         Bukkit.getScheduler().runTaskLater(this, () -> { if (player.isOnline()) finishReroll(player); rollingPlayers.remove(player.getUniqueId()); }, 40L);
     }
     private void finishReroll(Player player) {
         PlayerData d = profile(player.getUniqueId());
         if (!d.pendingReroll) return;
+        player.removePotionEffect(org.bukkit.potion.PotionEffectType.LEVITATION);
         String next = randomAnomaly(d.anomaly);
         assign(player, next);
         player.sendTitle(ChatColor.DARK_PURPLE + "ANOMALY", ChatColor.LIGHT_PURPLE + next, 2, 45, 10);
