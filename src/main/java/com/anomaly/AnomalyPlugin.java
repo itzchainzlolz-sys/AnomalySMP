@@ -323,6 +323,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private Player online(String name) { return Bukkit.getPlayerExact(name); }
 
     private void assign(Player p, String type) {
+        if (p.getUniqueId().equals(voidDomainCasterId)) restoreVoidDomain();
         cancelPlayerAbilityTasks(p.getUniqueId());
         PlayerData d = profile(p.getUniqueId());
         org.bukkit.scheduler.BukkitTask activeRoll = rollTasks.remove(p.getUniqueId());
