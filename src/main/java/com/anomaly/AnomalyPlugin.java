@@ -1396,41 +1396,25 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 int requiredShots = Math.max(1, Math.min(3, d.stage));
                 double range = getConfig().getDouble(path + ".range", 24);
                 double damageAmount = getConfig().getDouble(path + ".damage", d.stage >= 2 ? 30.0 : 24.0);
-                Location origin = p.getEyeLocation().clone();
-                Vector look = origin.getDirection().normalize();
-                Player target = null;
-                double nearestAlongRay = Double.MAX_VALUE;
                 org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
-                        origin, look, range, 1.8,
-                        entity -> entity instanceof Player candidate && !candidate.equals(p)
-                                && candidate.isOnline() && !trusted(p.getUniqueId(), candidate.getUniqueId()));
-                if (ray != null && ray.getHitEntity() instanceof Player candidate) target = candidate;
-                if (target == null) {
-                    for (Player candidate : p.getWorld().getPlayers()) {
-                        if (candidate.equals(p) || !candidate.isOnline()
-                                || trusted(p.getUniqueId(), candidate.getUniqueId())) continue;
-                        Vector toTarget = candidate.getBoundingBox().getCenter().subtract(origin.toVector());
-                        double along = toTarget.dot(look);
-                        if (along <= 0 || along > range || along >= nearestAlongRay) continue;
-                        double distanceFromRay = toTarget.subtract(look.clone().multiply(along)).length();
-                        if (distanceFromRay <= 1.8) {
-                            target = candidate;
-                            nearestAlongRay = along;
-                        }
-                    }
-                }
-                if (target == null) {
+                        p.getEyeLocation(), p.getEyeLocation().getDirection().normalize(), range, 1.35,
+                        entity -> entity instanceof Player target && !target.equals(p)
+                                && !trusted(p.getUniqueId(), target.getUniqueId()));
+                if (ray == null || !(ray.getHitEntity() instanceof Player target)) {
                     d.lightningShotsUsed = 0;
-                    tell(p, "&cAim directly at an enemy player within " + (int) range + " blocks to use Lightning Strike.");
+                    tell(p, "&cAim at an enemy player within " + (int) range + " blocks to use Lightning Strike.");
                     return;
                 }
-                Location hit = target.getBoundingBox().getCenter().toLocation(target.getWorld());
-                drawCustomLightning(origin, hit);
+                Location hit = target.getLocation().clone();
+                hit.setX(Math.floor(hit.getX()) + 0.5);
+                hit.setZ(Math.floor(hit.getZ()) + 0.5);
+                hit.setY(Math.floor(hit.getY()));
+                spawnParticle(Particle.ELECTRIC_SPARK, hit.clone().add(0, 1, 0), 100, .45, .8, .45, .12);
+                spawnParticle(Particle.FLASH, hit.clone().add(0, 1, 0), 1);
+                // Spawn a real lightning bolt at the target rather than only the cosmetic effect.
+                p.getWorld().strikeLightning(hit);
                 target.setFireTicks(0);
                 damage(p, target, damageAmount);
-                spawnParticle(Particle.FLASH, hit, 1);
-                spawnParticle(Particle.ELECTRIC_SPARK, hit, 55, .4, .6, .4, .12);
-                playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 1.0f, 1.1f);
                 playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.0f);
                 d.lightningShotsUsed++;
                 if (d.lightningShotsUsed >= requiredShots) {
