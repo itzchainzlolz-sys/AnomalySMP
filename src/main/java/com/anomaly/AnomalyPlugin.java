@@ -82,6 +82,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         long shieldReadyAt = 0L;
         boolean staticCharged = false;
         boolean pendingReroll = false;
+        int lightningShotsUsed = 0;
     }
 
     @Override public void onEnable() {
@@ -707,20 +708,23 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-collapse" -> {
                 String path = "settings.abilities.void.void-collapse";
                 if (!ready(p, d, a, getConfig().getInt(path + ".cooldown", 8))) return;
-                double radius = getConfig().getDouble(path + ".radius", 5.0);
                 double damageAmount = getConfig().getDouble(path + ".damage", 4.0);
                 double knockback = getConfig().getDouble(path + ".knockback", 0.9);
-                Block targetBlock = p.getTargetBlockExact(18);
-                Location center = targetBlock == null
-                        ? p.getLocation().add(p.getLocation().getDirection().multiply(6))
-                        : targetBlock.getLocation().add(0.5, 0.5, 0.5);
+                org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
+                        p.getEyeLocation(), p.getEyeLocation().getDirection(), 40.0, 0.65,
+                        entity -> entity instanceof Player target && !target.equals(p)
+                                && !trusted(p.getUniqueId(), target.getUniqueId()));
+                if (ray == null || !(ray.getHitEntity() instanceof Player target)) {
+                    tell(p, "&cLook directly at a player within 40 blocks to use Void Collapse.");
+                    d.abilityCooldowns.remove(a);
+                    return;
+                }
+                Location center = target.getLocation().add(0, 1, 0);
                 spawnParticle(Particle.PORTAL, center, 130, 1.0, 1.0, 1.0, 0.12);
                 spawnParticle(Particle.EXPLOSION, center, 18, 0.6, 0.6, 0.6, 0.04);
-                for (Player target : targetsAt(p, center, radius)) {
-                    damage(p, target, damageAmount);
-                    Vector outward = target.getLocation().toVector().subtract(center.toVector());
-                    if (outward.lengthSquared() > 0.0001) target.setVelocity(outward.normalize().multiply(knockback).setY(0.25));
-                }
+                damage(p, target, damageAmount);
+                Vector outward = target.getLocation().toVector().subtract(p.getLocation().toVector());
+                if (outward.lengthSquared() > 0.0001) target.setVelocity(outward.normalize().multiply(knockback).setY(0.25));
                 playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 0.65f);
                 playSound(center, Sound.ENTITY_ENDERMAN_SCREAM, 0.8f, 0.7f);
             }
@@ -895,17 +899,19 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private Location safeDestination(Player p,double distance) {
-        Location start=p.getLocation(); Vector dir=start.getDirection().setY(0);
-        if (dir.lengthSquared() < 0.0001) return null;
-        dir.normalize();
-        for(double d=distance;d>=1;d-=.5){Location at=start.clone().add(dir.clone().multiply(d)); at.setY(start.getY());
+        Location start = p.getLocation();
+        Vector direction = start.getDirection().normalize();
+        if (direction.lengthSquared() < 0.0001) return null;
+        for (double travelled = distance; travelled >= 1.0; travelled -= 0.5) {
+            Location at = start.clone().add(direction.clone().multiply(travelled));
             Material feet = at.getBlock().getType();
-            Material floor = at.clone().subtract(0,1,0).getBlock().getType();
-            boolean safe = at.getBlock().isPassable() && at.clone().add(0,1,0).getBlock().isPassable() && floor.isSolid()
+            Material head = at.clone().add(0, 1, 0).getBlock().getType();
+            boolean safe = at.getBlock().isPassable() && at.clone().add(0, 1, 0).getBlock().isPassable()
                     && feet != Material.LAVA && feet != Material.FIRE && feet != Material.SOUL_FIRE
                     && feet != Material.CACTUS && feet != Material.MAGMA_BLOCK && feet != Material.POWDER_SNOW
-                    && floor != Material.MAGMA_BLOCK && floor != Material.CAMPFIRE && floor != Material.SOUL_CAMPFIRE;
-            if(start.getWorld().getWorldBorder().isInside(at) && safe)return at;}
+                    && head != Material.LAVA && head != Material.FIRE && head != Material.SOUL_FIRE;
+            if (start.getWorld().getWorldBorder().isInside(at) && safe) return at;
+        }
         return null;
     }
 
@@ -935,13 +941,39 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void castVoltage(Player p,String a,PlayerData d) {
         switch(a) {
-            case "lightning-strike", "lightning-strike-plus" -> {String path="settings.abilities.voltage.lightning-strike";int cd=getConfig().getInt(path+".cooldown",10);if(!ready(p,d,"lightning-strike",cd))return;
-                double range=getConfig().getDouble(path+".range",24),radius=getConfig().getDouble(path+".radius",3.5),dmg=getConfig().getDouble(path+".damage",4.0);
-                Location hit=p.getTargetBlockExact((int)range)==null?p.getLocation().add(p.getLocation().getDirection().multiply(range)):p.getTargetBlockExact((int)range).getLocation().add(.5,1,.5);
-                int strikes=Math.max(1,Math.min(3,d.stage));
-                for(int i=0;i<strikes;i++){final int delay=i*4;Bukkit.getScheduler().runTaskLater(this,()->{if(!p.isOnline())return;spawnParticle(Particle.ELECTRIC_SPARK,hit,80,1,1,1,.12);p.getWorld().strikeLightningEffect(hit);
-                    for(Entity e:hit.getWorld().getNearbyEntities(hit,radius,radius,radius))if(e instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);
-                    playSound(hit,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,.8f,1.2f);},delay);}}
+            case "lightning-strike", "lightning-strike-plus" -> {
+                String path = "settings.abilities.voltage.lightning-strike";
+                int cooldown = getConfig().getInt(path + ".cooldown", 10);
+                long now = System.currentTimeMillis();
+                long until = d.abilityCooldowns.getOrDefault("lightning-strike", 0L);
+                if (until > now) {
+                    tell(p, "&c" + ((until - now + 999) / 1000) + "s cooldown remaining.");
+                    return;
+                }
+                int requiredShots = Math.max(1, Math.min(3, d.stage));
+                double range = getConfig().getDouble(path + ".range", 24);
+                double radius = getConfig().getDouble(path + ".radius", 3.5);
+                double damageAmount = getConfig().getDouble(path + ".damage", 4.0);
+                Block targetBlock = p.getTargetBlockExact((int) range);
+                Location hit = targetBlock == null
+                        ? p.getEyeLocation().add(p.getEyeLocation().getDirection().multiply(range))
+                        : targetBlock.getLocation().add(.5, 1, .5);
+                spawnParticle(Particle.ELECTRIC_SPARK, hit, 80, 1, 1, 1, .12);
+                p.getWorld().strikeLightningEffect(hit);
+                for (Entity entity : hit.getWorld().getNearbyEntities(hit, radius, radius, radius)) {
+                    if (entity instanceof Player target && !target.equals(p)
+                            && !trusted(p.getUniqueId(), target.getUniqueId())) damage(p, target, damageAmount);
+                }
+                playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, .8f, 1.2f);
+                d.lightningShotsUsed++;
+                if (d.lightningShotsUsed >= requiredShots) {
+                    d.lightningShotsUsed = 0;
+                    d.abilityCooldowns.put("lightning-strike", now + cooldown * 1000L);
+                    tell(p, "&eLightning Strike complete. Cooldown: " + cooldown + "s.");
+                } else {
+                    tell(p, "&eLightning shot " + d.lightningShotsUsed + "/" + requiredShots + ". Shift-left-click again!");
+                }
+            }
             case "flash-dash", "thunder-dash" -> {String path="settings.abilities.voltage."+a; int cd=getConfig().getInt(path+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
                 double distance=getConfig().getDouble(path+".distance",a.equals("flash-dash")?7:11);
                 double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?2:4);
@@ -952,7 +984,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 for(int i=0;i<count;i++){Location at=center.clone().add((Math.random()-.5)*r*2,0,(Math.random()-.5)*r*2);p.getWorld().strikeLightningEffect(at);spawnParticle(Particle.ELECTRIC_SPARK,at,35,.5,1,.5,.1);}
                 for(Entity entity:center.getWorld().getNearbyEntities(center,r,r,r))if(entity instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);playSound(center,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,1,1);}
             case "godstrike" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.godstrike.cooldown",90)))return;
-                double radius=getConfig().getDouble("settings.abilities.voltage.godstrike.radius",24),dmg=getConfig().getDouble("settings.abilities.voltage.godstrike.damage",6);
+                double radius=10.0,dmg=getConfig().getDouble("settings.abilities.voltage.godstrike.damage",6);
                 List<Player> marked=targets(p,radius);
                 for(Player t:marked){
                     Location strikeAt=t.getLocation();
