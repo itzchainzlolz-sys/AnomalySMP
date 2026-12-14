@@ -87,7 +87,7 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
 | Anomaly | Stage 1 — Slot 1 | Stage 2 — Slot 2 | Stage 3 — Slot 3 |
 |---|---|---|---|
 | **VOID** | Void Collapse | Void Step | Void Domain |
-| **VOLTAGE** | Lightning Strike | Thunder Dash | Godstrike |
+| **VOLTAGE** | Lightning Strike | Flash Dash (Stage 2) | Godstrike (Stage 3) |
 | **AIR** | Air Dash | Gale Burst | Tempest Slam |
 | **PYRO** | Flame Burst | Magma Eruption | Meteor Crash |
 | **FROST** | Rimebrand | Crystal Arsenal | Glacial Cataclysm |
@@ -97,7 +97,7 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
 
 ### Additional VOLTAGE abilities
 
-VOLTAGE also contains **Flash Dash**, **Thunderstorm**, and the Stage 2 **Lightning Strike+** compatibility ability. These are valid slot-assignment choices when unlocked. Lightning Strike itself grants one shot per cast at Stage 1, two at Stage 2, and three at Stage 3; each click fires one strike, and the cooldown begins after the final shot in that stage's set.
+At Stage 3, VOLTAGE's main-hand right-click defaults to **Thunder Dash**. VOLTAGE also contains **Thunderstorm** and the Stage 2 **Lightning Strike+** compatibility ability; these are valid slot-assignment choices when unlocked. Lightning Strike itself grants one shot per cast at Stage 1, two at Stage 2, and three at Stage 3; each click fires one strike, and the cooldown begins after the final shot in that stage's set.
 
 ## Passives
 
