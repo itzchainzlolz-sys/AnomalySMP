@@ -170,6 +170,29 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         return task;
     }
 
+    private void restoreAnomalyCursor(Player player) {
+        org.bukkit.inventory.ItemStack cursor = player.getItemOnCursor();
+        UUID id = player.getUniqueId();
+        if (!isAnomalyItem(cursor)) {
+            anomalyCursorOrigins.remove(id);
+            return;
+        }
+        int slot = anomalyCursorOrigins.getOrDefault(id, player.getInventory().getHeldItemSlot());
+        if (slot == 40 && !isAnomalyItem(player.getInventory().getItemInOffHand())) {
+            player.getInventory().setItemInOffHand(cursor);
+        } else {
+            int destination = slot >= 0 && slot < 36 ? slot : player.getInventory().getHeldItemSlot();
+            org.bukkit.inventory.ItemStack displaced = player.getInventory().getItem(destination);
+            if (displaced != null && !displaced.getType().isAir()) {
+                Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(displaced);
+                leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+            }
+            player.getInventory().setItem(destination, cursor);
+        }
+        player.setItemOnCursor(null);
+        anomalyCursorOrigins.remove(id);
+    }
+
     private void cancelPlayerAbilityTasks(UUID id) {
         Set<org.bukkit.scheduler.BukkitTask> tasks = playerAbilityTasks.remove(id);
         if (tasks != null) for (org.bukkit.scheduler.BukkitTask task : tasks) task.cancel();
@@ -313,6 +336,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private void giveAnomalyItem(Player player, String anomaly) {
+        if (isAnomalyItem(player.getItemOnCursor())) player.setItemOnCursor(null);
+        anomalyCursorOrigins.remove(player.getUniqueId());
         for(int i=0;i<player.getInventory().getSize();i++) if(isAnomalyItem(player.getInventory().getItem(i))) player.getInventory().setItem(i,null);
         org.bukkit.inventory.ItemStack[] armor=player.getInventory().getArmorContents();
         for(int i=0;i<armor.length;i++) if(isAnomalyItem(armor[i])) armor[i]=null;
@@ -450,6 +475,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler public void onQuit(PlayerQuitEvent e) {
         Player player=e.getPlayer(); UUID id=player.getUniqueId();
+        restoreAnomalyCursor(player);
         airDoubleJumpCooldowns.remove(id); abilityDebounceNanos.remove(id); anomalyDeathSlots.remove(id); anomalyCursorOrigins.remove(id);
         cancelPlayerAbilityTasks(id);
         if(player.getGameMode()!=GameMode.CREATIVE&&player.getGameMode()!=GameMode.SPECTATOR){player.setFlying(false);player.setAllowFlight(false);}
@@ -547,10 +573,17 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(isAnomalyItem(event.getItem())) event.setCancelled(true);
     }
     @EventHandler public void onAnomalyDeathDrop(PlayerDeathEvent e) {
-        Player player=e.getEntity(); int slot=-1;
+        Player player=e.getEntity();
+        UUID id=player.getUniqueId();
+        int slot=-1;
         if(isAnomalyItem(player.getInventory().getItemInOffHand())) slot=40;
         else for(int i=0;i<36;i++) if(isAnomalyItem(player.getInventory().getItem(i))){slot=i;break;}
-        if(slot>=0) anomalyDeathSlots.put(player.getUniqueId(),slot);
+        if (isAnomalyItem(player.getItemOnCursor())) {
+            if (slot < 0) slot = anomalyCursorOrigins.getOrDefault(id, player.getInventory().getHeldItemSlot());
+            player.setItemOnCursor(null);
+        }
+        if(slot>=0) anomalyDeathSlots.put(id,slot);
+        anomalyCursorOrigins.remove(id);
         e.getDrops().removeIf(this::isAnomalyItem);
     }
     @EventHandler public void onAnomalyRespawn(PlayerRespawnEvent e) {
