@@ -1238,6 +1238,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private List<Player> targets(Player p, double radius) { return targetsAt(p, p.getLocation(), radius); }
     private List<Player> targetsAt(Player caster, Location center, double radius) {
         if (caster == null || center == null || center.getWorld() == null || !Double.isFinite(radius) || radius <= 0.0) return List.of();
+        radius = Math.min(64.0, radius);
         double squared = radius * radius;
         return center.getWorld().getNearbyEntities(center, radius, radius, radius).stream()
                 .filter(Player.class::isInstance).map(Player.class::cast)
@@ -1261,7 +1262,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private Player rayTarget(Player player, double range) {
-        var hit = player.getWorld().rayTraceEntities(player.getEyeLocation(), player.getEyeLocation().getDirection(),
+        range = Math.max(1.0, Math.min(64.0, finiteOr(range, 32.0)));
+        var hit = player.getWorld().rayTraceEntities(player.getEyeLocation(), safeLookDirection(player),
                 range, 0.65, entity -> entity instanceof Player target && canAbilityTarget(player, target));
         return hit != null && hit.getHitEntity() instanceof Player target ? target : null;
     }
@@ -1394,8 +1396,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-step" -> {
                 int cooldown = getConfig().getInt("settings.abilities.void.void-step.cooldown", 12);
                 if (!ready(p, d, a, cooldown)) return;
-                double distance = Math.max(1.0, finiteOr(
-                        getConfig().getDouble("settings.abilities.void.void-step.distance", 10.0), 10.0));
+                double distance = Math.max(1.0, Math.min(32.0, finiteOr(
+                        getConfig().getDouble("settings.abilities.void.void-step.distance", 10.0), 10.0)));
                 Location destination = safeDestination(p, distance);
                 if (destination == null) {
                     tell(p, "&cNo clear teleport spot within " + (int) Math.ceil(distance) + " blocks.");
@@ -1642,6 +1644,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private Location safeDestination(Player player, double distance) {
+        distance = Math.max(1.0, Math.min(32.0, finiteOr(distance, 10.0)));
         Location start = player.getLocation();
         Vector direction = start.getDirection().setY(0);
         if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getZ()) || direction.lengthSquared() < 1.0E-8) {
@@ -1936,7 +1939,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             tell(player, "&cThere is no safe space to Air Dash into.");
             return false;
         }
-        double speed = Math.max(0.5, finiteOr(getConfig().getDouble("settings.abilities.air.air-dash.speed", 1.55), 1.55));
+        double speed = Math.max(0.5, Math.min(4.0,
+                finiteOr(getConfig().getDouble("settings.abilities.air.air-dash.speed", 1.55), 1.55)));
         int duration = Math.max(1, Math.min(20, getConfig().getInt("settings.abilities.air.air-dash.ticks", 6)));
         Set<UUID> hitTargets = new HashSet<>();
         new org.bukkit.scheduler.BukkitRunnable() {
@@ -2058,7 +2062,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 int cooldown = Math.max(1, getConfig().getInt(path + ".cooldown", a.equals("flash-dash") ? 14 : 22));
                 if (!ready(p, d, a, cooldown)) return;
                 double defaultDistance = a.equals("flash-dash") ? 7.0 : 11.0;
-                double distance = Math.max(1.0, finiteOr(getConfig().getDouble(path + ".distance", defaultDistance), defaultDistance));
+                double distance = Math.max(1.0, Math.min(32.0,
+                        finiteOr(getConfig().getDouble(path + ".distance", defaultDistance), defaultDistance)));
                 double hitDamage = finiteOr(getConfig().getDouble(path + ".damage", a.equals("flash-dash") ? 12.0 : 16.0),
                         a.equals("flash-dash") ? 12.0 : 16.0);
                 if (!performDash(p, distance, hitDamage, a.equals("thunder-dash"))) refundCooldown(d, a);
