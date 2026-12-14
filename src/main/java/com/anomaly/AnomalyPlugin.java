@@ -187,7 +187,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         List<String> display = choices.stream().filter(v -> Set.of("VOID", "VOLTAGE").contains(v.toUpperCase(Locale.ROOT))).distinct().toList();
         if (display.isEmpty()) display = List.of("VOID", "VOLTAGE");
         final List<String> rollOptions = display;
-        new org.bukkit.scheduler.BukkitRunnable() {
+        org.bukkit.scheduler.BukkitTask task = new org.bukkit.scheduler.BukkitRunnable() {
             int frame = 0;
             @Override public void run() {
                 if (!player.isOnline()) { rollingPlayers.remove(id); rollTasks.remove(id); cancel(); return; }
@@ -203,11 +203,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, .45f, 1.0f + frame * .12f);
                 frame++;
             }
-        };
-        rollTasks.put(id, new org.bukkit.scheduler.BukkitRunnable() {
-            int frame = 0;
-            @Override public void run() { }
-        }.runTaskTimer(this, 0L, 5L));
+        }.runTaskTimer(this, 0L, 5L);
+        rollTasks.put(id, task);
     }
     private void beginReroll(Player player) {
         PlayerData d = profile(player.getUniqueId());
