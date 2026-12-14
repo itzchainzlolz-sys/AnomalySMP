@@ -61,6 +61,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private World voidDomainWorld;
     private int voidDomainMinX, voidDomainMaxX, voidDomainMinY, voidDomainMaxY, voidDomainMinZ, voidDomainMaxZ;
     private final Map<UUID, org.bukkit.scheduler.BukkitTask> rollTasks = new HashMap<>();
+    private final Fx fx = new Fx(this);
     private final ExecutorService storageExecutor = Executors.newSingleThreadExecutor(task -> { Thread thread = new Thread(task, "AnomalySMP-Storage"); thread.setDaemon(true); return thread; });
     private File dataFile;
     private File trustFile;
@@ -182,7 +183,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
             }
             if (d.anomaly.equals("VOLTAGE") && d.stage >= 1 && d.voltageHitStacks > 0) {
-                spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 1, 0), 2 + d.voltageHitStacks, .2, .35, .2, .01);
+                fx.voltageAura(p.getLocation().add(0, 1, 0), d.voltageHitStacks);
             }
         }
     }
@@ -231,8 +232,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         refreshAirFlight(p);
         giveAnomalyItem(p, d.anomaly);
         p.sendMessage(msg(getConfig().getString("messages.assigned", "&dYour Anomaly is &f%anomaly%&d.").replace("%anomaly%", d.anomaly)));
-        spawnParticle(Particle.PORTAL, p.getLocation().add(0, 1, 0), 45, .6, 1, .6, .08);
-        playSound(p.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, .8f, .7f);
+        fx.assigned(p, d.anomaly);
         saveAll();
     }
 
@@ -296,8 +296,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
                 String shown = rollOptions.get(frame % rollOptions.size()).toUpperCase(Locale.ROOT);
                 player.sendTitle(ChatColor.DARK_PURPLE + "ANOMALY", ChatColor.LIGHT_PURPLE + shown, 0, 6, 0);
-                spawnParticle(shown.equals("VOID") ? Particle.PORTAL : shown.equals("AIR") ? Particle.CLOUD : Particle.ELECTRIC_SPARK, player.getLocation().add(0, 1, 0), 24, .45, .65, .45, .06);
-                playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, .45f, 1.0f + frame * .12f);
+                fx.rollTick(player, shown, frame);
                 frame++;
             }
         }.runTaskTimer(this, 0L, 5L);
@@ -311,8 +310,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         rollingPlayers.add(player.getUniqueId());
         player.sendTitle(ChatColor.DARK_PURPLE + "REROLLING", ChatColor.LIGHT_PURPLE + "The Void is reshaping your fate...", 2, 30, 5);
         player.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.LEVITATION, 45, 0, true, false, false));
-        spawnParticle(Particle.PORTAL, player.getLocation().add(0, 1, 0), 90, .8, 1, .8, .12);
-        playSound(player.getLocation(), Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1f, .7f);
+        fx.rerollStart(player);
         new org.bukkit.scheduler.BukkitRunnable() {
             int ticks = 0;
             @Override public void run() {
@@ -324,8 +322,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     double x = Math.cos(angle) * 0.85;
                     double z = Math.sin(angle) * 0.85;
                     double y = 0.45 + (i % 3) * 0.48;
-                    player.getWorld().spawnParticle(Particle.PORTAL, center.clone().add(x, y, z), 2, 0.04, 0.05, 0.04, 0.01);
-                    if (i % 3 == 0) player.getWorld().spawnParticle(Particle.DRAGON_BREATH, center.clone().add(x, y, z), 1, 0.02, 0.03, 0.02, 0.005);
+                    fx.rerollPoint(center.clone().add(x, y, z), i);
                 }
             }
         }.runTaskTimer(this, 0L, 2L);
@@ -338,7 +335,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         String next = randomAnomaly(d.anomaly);
         assign(player, next);
         player.sendTitle(ChatColor.DARK_PURPLE + "ANOMALY", ChatColor.LIGHT_PURPLE + next, 2, 45, 10);
-        spawnParticle(Particle.WITCH, player.getLocation().add(0, 1, 0), 55, .7, .8, .7, .08);
+        fx.rerollFinish(player);
     }
 
     @EventHandler public void onJoin(PlayerJoinEvent e) {
@@ -388,8 +385,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (vd.stage > 1) {
                     vd.stage--; updateVoidAttributes(victim);
                     victim.sendMessage(msg(getConfig().getString("messages.stage-down", "&cYour Anomaly regressed to Stage %stage%.").replace("%stage%", String.valueOf(vd.stage))));
-                    spawnParticle(Particle.SMOKE, victim.getLocation(), 35, .8, .5, .8, .04);
-                    playSound(victim.getLocation(), Sound.ENTITY_WITHER_HURT, .7f, .7f);
+                    fx.stageDown(victim);
                 }
                 vd.deaths = 0;
             }
@@ -406,7 +402,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (kd.stage >= 2 && kd.anomaly.equals("VOID")) {
                     double heal = Math.min(getConfig().getDouble("void.kill-heal", 8.0), Math.max(0, getConfig().getDouble("void.kill-heal-cap", 8.0)));
                     killer.setHealth(Math.min(killer.getMaxHealth(), killer.getHealth() + heal));
-                    spawnParticle(Particle.REVERSE_PORTAL, killer.getLocation().add(0, 1, 0), 12, .4, .5, .4, .02);
+                    fx.voidKillHeal(killer.getLocation().add(0, 1, 0));
                 }
             }
         }
@@ -416,9 +412,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void evolve(Player p, int stage) {
         PlayerData d = profile(p.getUniqueId()); d.stage = Math.min(3, Math.max(1, stage));
         p.sendMessage(msg(getConfig().getString("messages.stage-up", "&aYour Anomaly evolved to Stage %stage%!").replace("%stage%", String.valueOf(d.stage))));
-        spawnParticle(Particle.END_ROD, p.getLocation().add(0, 1, 0), 35, .7, .8, .7, .06);
         updateVoidAttributes(p);
-        playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+        fx.stageUp(p, d.stage);
     }
 
     private boolean trusted(UUID a, UUID b) { return getConfig().getBoolean("settings.trust.enabled", true) && trusts.getOrDefault(a, Set.of()).contains(b) && trusts.getOrDefault(b, Set.of()).contains(a); }
@@ -435,19 +430,19 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (victimData.anomaly.equals("AIR") && victimData.stage >= 2 && e.getDamager() instanceof Projectile) {
                     double reduction = Math.max(0, Math.min(.90, getConfig().getDouble("air.stage-2-projectile-reduction", .30)));
                     e.setDamage(e.getDamage() * (1.0 - reduction));
-                    spawnParticle(Particle.CLOUD, victim.getLocation().add(0, 1, 0), 5, .25, .3, .25, .01);
+                    fx.airDeflect(victim.getLocation());
                 }
                 if (victimData.voltageHitStacks > 0) {
                     victimData.voltageHitStacks = 0;
                     updateVoidAttributes(victim);
-                    spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 16, .35, .45, .35, .05);
+                    fx.fizzle(victim.getLocation().add(0, 1, 0));
                 }
                 PlayerData attackingData = profile(attacker.getUniqueId());
                 if (attackingData.anomaly.equals("VOLTAGE") && attackingData.stage >= 1) {
                     int cap = Math.max(1, getConfig().getInt("voltage.combo-speed-max-stacks", 5));
                     attackingData.voltageHitStacks = Math.min(cap, attackingData.voltageHitStacks + 1);
                     updateVoidAttributes(attacker);
-                    spawnParticle(Particle.ELECTRIC_SPARK, attacker.getLocation().add(0, 1, 0), 8, .25, .35, .25, .03);
+                    fx.comboHit(attacker.getLocation().add(0, 1, 0));
                 }
             }
             if (victimData.anomaly.equals("VOLTAGE") && victimData.stage >= 2
@@ -457,7 +452,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("voltage.arc-shield-reduction", .5)));
                 e.setDamage(e.getDamage() * (1.0 - reduction));
                 double shock = Math.max(0, getConfig().getDouble("voltage.arc-shield-shock-damage", 2.0));
-                spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 28, .55, .6, .55, .08);
+                fx.arcShield(victim.getLocation().add(0, 1, 0));
                 playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
                 if (attacker != null && shock > 0 && !attacker.equals(victim)) {
                     shieldProcessing.add(victim.getUniqueId()); shieldProcessing.add(attacker.getUniqueId());
@@ -471,12 +466,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (attackerData.anomaly.equals("VOID") && attackerData.stage >= 3
                 && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("void.dark-matter-chance", .12)))) {
             e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("void.dark-matter-bonus-damage", 2.5)));
-            spawnParticle(Particle.REVERSE_PORTAL, victimEntity.getLocation(), 18, .35, .5, .35, .04);
+            fx.darkMatter(victimEntity.getLocation());
         }
         if (abilityDamageCasters.contains(attacker.getUniqueId()) && attackerData.anomaly.equals("VOLTAGE") && attackerData.stage >= 3
                 && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("voltage.overload-chance", .15)))) {
             e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("voltage.overload-bonus-damage", 2.5)));
-            spawnParticle(Particle.ELECTRIC_SPARK, victimEntity.getLocation(), 30, .5, .6, .5, .08);
+            fx.overload(victimEntity.getLocation());
         }
     }
     @EventHandler public void onEnvironmentalDamage(org.bukkit.event.entity.EntityDamageEvent e) {
@@ -492,8 +487,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     Vector away = target.getLocation().toVector().subtract(center.toVector());
                     if (away.lengthSquared() > 0.0001) target.setVelocity(away.normalize().multiply(push).setY(.30));
                 }
-                spawnParticle(Particle.CLOUD, center, 55, radius / 2.0, .35, radius / 2.0, .06);
-                spawnParticle(Particle.SWEEP_ATTACK, center, 5, radius / 2.5, .2, radius / 2.5, 0);
+                fx.airLandingBurst(center, radius);
                 playSound(center, Sound.ENTITY_PHANTOM_FLAP, .9f, .75f);
             }
             return;
@@ -501,14 +495,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (d.voltageHitStacks > 0) {
             d.voltageHitStacks = 0;
             updateVoidAttributes(victim);
-            spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 16, .35, .45, .35, .05);
+            fx.fizzle(victim.getLocation().add(0, 1, 0));
         }
         if (!d.anomaly.equals("VOLTAGE") || d.stage < 2 || System.currentTimeMillis() < d.shieldReadyAt
                 || shieldProcessing.contains(victim.getUniqueId())) return;
         d.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
         double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("voltage.arc-shield-reduction", .5)));
         e.setDamage(e.getDamage() * (1.0 - reduction));
-        spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 28, .55, .6, .55, .08);
+        fx.arcShield(victim.getLocation().add(0, 1, 0));
         playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
     }
 
@@ -685,8 +679,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(output);
         leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
         tell(player, "&aCrafted a " + (stage2 ? "Stage 2" : "Stage 3") + " Anomaly Upgrader.");
-        spawnParticle(Particle.PORTAL, player.getLocation().add(0, 1, 0), 35, .5, .7, .5, .06);
-        playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, .8f, 1.2f);
+        fx.craftSuccess(player);
     }
 
     private void loadTraderState() {
@@ -750,8 +743,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (!(entity instanceof Villager villager) || !villager.isValid()) return;
         villager.setVelocity(new Vector(0, 0, 0));
         Location center = villager.getLocation().add(0, 1.1, 0);
-        spawnParticle(Particle.PORTAL, center, 5, .45, .6, .45, .02);
-        spawnParticle(Particle.WITCH, center, 2, .35, .5, .35, .01);
+        fx.traderAmbient(center);
     }
     private void openTrader(Player player) {
         TraderHolder holder = new TraderHolder();
@@ -821,8 +813,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         consumeMaterial(player, payment, cost);
         player.getInventory().addItem(reward);
         tell(player, "&aPurchase successful!");
-        playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, .8f, 1.3f);
-        spawnParticle(Particle.WITCH, player.getLocation().add(0, 1, 0), 25, .4, .5, .4, .05);
+        fx.purchase(player);
     }
     @EventHandler public void onTraderInteract(PlayerInteractEntityEvent e) {
         if (!isTrader(e.getRightClicked())) return;
@@ -895,12 +886,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     return;
                 }
                 Location center = target.getLocation().add(0, 1, 0);
-                Particle.DustOptions voidPurple = new Particle.DustOptions(Color.fromRGB(105, 0, 190), 1.45f);
-                Particle.DustOptions voidBlack = new Particle.DustOptions(Color.fromRGB(12, 5, 20), 1.35f);
-                if (center.getWorld() != null && getConfig().getBoolean("settings.effects.particles-enabled", true)) {
-                    center.getWorld().spawnParticle(Particle.DUST, center, 85, 0.75, 0.8, 0.75, 0, voidPurple);
-                    center.getWorld().spawnParticle(Particle.DUST, center, 85, 0.75, 0.8, 0.75, 0, voidBlack);
-                }
+                fx.voidCollapse(center);
                 damage(p, target, damageAmount);
                 Vector outward = target.getLocation().toVector().subtract(p.getLocation().toVector());
                 if (outward.lengthSquared() > 0.0001) target.setVelocity(outward.normalize().multiply(knockback).setY(0.25));
@@ -917,13 +903,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     return;
                 }
                 Location old = p.getLocation().clone();
-                spawnParticle(Particle.REVERSE_PORTAL, old.clone().add(0, .9, 0), 50, .5, 1, .5, .1);
+                fx.voidStepOut(old);
                 if (!p.teleport(destination)) {
                     tell(p, "&cVoid Step was blocked.");
                     d.abilityCooldowns.remove(a);
                     return;
                 }
-                spawnParticle(Particle.PORTAL, destination.clone().add(0, .9, 0), 60, .5, 1, .5, .1);
+                fx.voidStepIn(destination);
+                fx.voidStepTrail(old, destination);
                 playSound(old, Sound.ENTITY_ENDERMAN_TELEPORT, 1, .8f);
                 playSound(destination, Sound.ENTITY_ENDERMAN_TELEPORT, 1, 1.2f);
             }
@@ -976,7 +963,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
         tell(caster, "&dVoid Domain forming! Escape before the roof closes!");
         playSound(origin, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1.0f, 0.55f);
-        spawnParticle(Particle.PORTAL, origin.clone().add(0, 2, 0), 180, 3.5, 2.5, 3.5, 0.12);
+        fx.domainStart(origin, radius);
 
         // The floor appears first, then the side walls rise layer by layer.
         for (int x = minX; x <= maxX; x++) {
@@ -1006,6 +993,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     world.getBlockAt(minX, y, z).setType(Material.BLACK_CONCRETE, false);
                     world.getBlockAt(maxX, y, z).setType(Material.BLACK_CONCRETE, false);
                 }
+                fx.domainLayer(world, minX, maxX, minZ, maxZ, y);
                 layer[0]++;
                 return;
             }
@@ -1017,6 +1005,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
             }
             voidDomainSealed = true;
+            fx.domainSeal(new Location(world, (minX + maxX) / 2.0 + 0.5, minY + 1, (minZ + maxZ) / 2.0 + 0.5));
             if (voidDomainBuildTask != null) voidDomainBuildTask.cancel();
             voidDomainBuildTask = null;
             tell(caster, "&5Void Domain sealed! Players inside are trapped for 20 seconds.");
@@ -1049,7 +1038,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         voidDomainWorld = null;
         if (wasActive) {
             for (Player player : Bukkit.getOnlinePlayers()) {
-                spawnParticle(Particle.REVERSE_PORTAL, player.getLocation().add(0, 1, 0), 24, .35, .6, .35, .05);
+                fx.voidDissipate(player.getLocation().add(0, 1, 0));
             }
         }
     }
@@ -1150,8 +1139,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     return;
                 }
                 player.setVelocity(dashDirection.clone().multiply(dashSpeed));
-                spawnParticle(Particle.ELECTRIC_SPARK, current.clone().add(0, .9, 0),
-                        overcharged ? 36 : 28, .45, .55, .45, .08);
+                fx.dashTrail(current, overcharged);
                 for (Entity entity : player.getNearbyEntities(1.4, 1.4, 1.4)) {
                     if (entity instanceof Player target && !target.equals(player)
                             && hit.add(target.getUniqueId())
@@ -1162,6 +1150,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             }
         }.runTaskTimer(this, 0L, 1L);
         playSound(start, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, .65f, overcharged ? .8f : 1.3f);
+        fx.dashStart(start, overcharged);
     }
 
     private void refreshAirFlight(Player player) {
@@ -1205,8 +1194,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         velocity.setY(getConfig().getDouble("air.double-jump-vertical-boost", 0.68));
         player.setVelocity(velocity);
         Location at = player.getLocation();
-        spawnParticle(Particle.CLOUD, at, 32, .45, .25, .45, .04);
-        spawnParticle(Particle.SWEEP_ATTACK, at.clone().add(0, .2, 0), 1);
+        fx.airJump(at);
         playSound(at, Sound.ENTITY_PHANTOM_FLAP, .8f, 1.35f);
     }
 
@@ -1240,8 +1228,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     Vector away = target.getLocation().toVector().subtract(player.getLocation().toVector());
                     if (away.lengthSquared() > 0.0001) target.setVelocity(away.normalize().multiply(push).setY(0.42));
                 }
-                spawnParticle(Particle.CLOUD, center, 65, radius / 2.2, 0.8, radius / 2.2, 0.08);
-                spawnParticle(Particle.SWEEP_ATTACK, center, 8, radius / 2.5, 0.45, radius / 2.5, 0);
+                fx.galeBurst(center, radius);
                 playSound(center, Sound.ENTITY_PHANTOM_FLAP, 1.2f, 0.75f);
                 playSound(center, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.9f, 0.8f);
                 tell(player, "&bGale Burst unleashed!");
@@ -1284,8 +1271,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                         return;
                     }
                     Location trail = player.getLocation().add(0, 0.25, 0);
-                    spawnParticle(Particle.CLOUD, trail, 14, 0.22, 0.25, 0.22, 0.02);
-                    spawnParticle(Particle.WHITE_ASH, trail, 8, 0.16, 0.2, 0.16, 0.01);
+                    fx.tempestTrail(trail, ticks);
                 }
             }
             private void impact() {
@@ -1299,13 +1285,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     Vector away = target.getLocation().toVector().subtract(center.toVector());
                     if (away.lengthSquared() > 0.0001) target.setVelocity(away.normalize().multiply(knockback).setY(0.55));
                 }
-                spawnParticle(Particle.CLOUD, center, 100, radius / 2.0, 0.65, radius / 2.0, 0.08);
-                spawnParticle(Particle.SWEEP_ATTACK, center, 12, radius / 2.2, 0.4, radius / 2.2, 0);
+                fx.tempestImpact(center, radius);
                 playSound(center, Sound.ENTITY_PHANTOM_FLAP, 1.4f, 0.55f);
                 playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.65f);
                 tell(player, "&bTempest Slam!");
             }
         }.runTaskTimer(this, 0L, 1L);
+        fx.tempestLaunch(player.getLocation());
         playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 1.1f, 1.5f);
     }
 
@@ -1334,11 +1320,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     return;
                 }
                 player.setVelocity(direction.clone().multiply(speed));
-                spawnParticle(Particle.CLOUD, current.clone().add(0, .9, 0), 18, .32, .3, .32, .025);
-                spawnParticle(Particle.WHITE_ASH, current.clone().add(0, .9, 0), 8, .2, .25, .2, .01);
+                fx.airDashTrail(current, ticks);
             }
         }.runTaskTimer(this, 0L, 1L);
         playSound(start, Sound.ENTITY_PHANTOM_FLAP, .9f, 1.7f);
+        fx.airDashStart(start);
     }
 
     private void drawCustomLightning(Location origin, Location target) {
@@ -1388,7 +1374,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double range=getConfig().getDouble(path+".range",24),radius=getConfig().getDouble(path+".radius",3.5),dmg=getConfig().getDouble(path+".damage",4.0);
                 Location hit=p.getTargetBlockExact((int)range)==null?p.getLocation().add(p.getLocation().getDirection().multiply(range)):p.getTargetBlockExact((int)range).getLocation().add(.5,1,.5);
                 int strikes=Math.max(1,Math.min(3,d.stage));
-                for(int i=0;i<strikes;i++){final int delay=i*4;Bukkit.getScheduler().runTaskLater(this,()->{if(!p.isOnline())return;spawnParticle(Particle.ELECTRIC_SPARK,hit,80,1,1,1,.12);p.getWorld().strikeLightningEffect(hit);
+                for(int i=0;i<strikes;i++){final int delay=i*4;Bukkit.getScheduler().runTaskLater(this,()->{if(!p.isOnline())return;fx.strikeImpact(hit,radius);p.getWorld().strikeLightningEffect(hit);
                     for(Entity e:hit.getWorld().getNearbyEntities(hit,radius,radius,radius))if(e instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);
                     playSound(hit,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,.8f,1.2f);},delay);}}
             case "flash-dash", "thunder-dash" -> {String path="settings.abilities.voltage."+a; int cd=getConfig().getInt(path+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
@@ -1398,7 +1384,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "thunderstorm" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.thunderstorm.cooldown",25)))return;
                 Location center=p.getTargetBlockExact(24)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(24).getLocation();
                 int count=getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes",5);double r=getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius",6),dmg=getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage",14);
-                for(int i=0;i<count;i++){Location at=center.clone().add((Math.random()-.5)*r*2,0,(Math.random()-.5)*r*2);p.getWorld().strikeLightningEffect(at);spawnParticle(Particle.ELECTRIC_SPARK,at,35,.5,1,.5,.1);}
+                fx.thunderstormCloud(center,r);
+                for(int i=0;i<count;i++){Location at=center.clone().add((Math.random()-.5)*r*2,0,(Math.random()-.5)*r*2);p.getWorld().strikeLightningEffect(at);fx.strikeImpact(at,2.5);}
                 for(Entity entity:center.getWorld().getNearbyEntities(center,r,r,r))if(entity instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);playSound(center,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,1,1);}
             case "godstrike" -> {
                 double radius = Math.max(1.0, getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0));
@@ -1408,6 +1395,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location center = p.getLocation().clone();
                 tell(p, "&eGodstrike unleashed! Lightning barrage incoming.");
                 playSound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, 1);
+                fx.godstrikeCharge(center, radius);
 
                 new org.bukkit.scheduler.BukkitRunnable() {
                     int remaining = strikes;
@@ -1438,8 +1426,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                             strikeAt = currentCenter.getWorld().getHighestBlockAt(x, z).getLocation().add(0.5, 1, 0.5);
                             currentCenter.getWorld().strikeLightningEffect(strikeAt);
                         }
-                        spawnParticle(Particle.ELECTRIC_SPARK, strikeAt.clone().add(0, 1, 0), 24, .45, .8, .45, .08);
-                        spawnParticle(Particle.FLASH, strikeAt.clone().add(0, 1, 0), 1);
+                        fx.strikeImpactLite(strikeAt);
                         if (remaining <= 0) cancel();
                     }
                 }.runTaskTimer(this, 0L, 2L);
