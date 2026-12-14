@@ -1664,7 +1664,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void loadData() {
         if(!dataFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(dataFile);
         for(String key:y.getKeys(false))try{UUID id=UUID.fromString(key);PlayerData d=new PlayerData();String path=key+".";
-            d.anomaly=y.getString(path+"anomaly","");d.stage=y.getInt(path+"stage",1);d.kills=y.getInt(path+"kills",0);d.deaths=y.getInt(path+"deaths",0);d.pendingReroll=y.getBoolean(path+"pending-reroll",false);d.lastRequest=y.getLong(path+"last-request",0L);
+            d.anomaly=y.getString(path+"anomaly","");d.stage=y.getInt(path+"stage",1);d.kills=y.getInt(path+"kills",0);d.deaths=y.getInt(path+"deaths",0);d.pendingReroll=y.getBoolean(path+"pending-reroll",false);d.lastRequest=y.getLong(path+"last-request",0L);d.lightningShotsUsed=Math.max(0,y.getInt(path+"lightning-shots-used",0));
             ConfigurationSection cds=y.getConfigurationSection(path+"cooldowns");if(cds!=null)for(String s:cds.getKeys(false))d.abilityCooldowns.put(s,cds.getLong(s));
             data.put(id,d);}catch(IllegalArgumentException ignored){}
     }
@@ -1675,7 +1675,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             String path = entry.getKey().toString(); PlayerData d = entry.getValue();
             snapshot.set(path + ".anomaly", d.anomaly); snapshot.set(path + ".stage", d.stage);
             snapshot.set(path + ".kills", d.kills); snapshot.set(path + ".deaths", d.deaths);
-            snapshot.set(path + ".pending-reroll", d.pendingReroll); snapshot.set(path + ".last-request", d.lastRequest);
+            snapshot.set(path + ".pending-reroll", d.pendingReroll); snapshot.set(path + ".last-request", d.lastRequest); snapshot.set(path + ".lightning-shots-used", d.lightningShotsUsed);
             for (var cooldown : d.abilityCooldowns.entrySet()) snapshot.set(path + ".cooldowns." + cooldown.getKey(), cooldown.getValue());
         }
         File target = dataFile; File folder = getDataFolder(); java.util.logging.Logger logger = getLogger();
