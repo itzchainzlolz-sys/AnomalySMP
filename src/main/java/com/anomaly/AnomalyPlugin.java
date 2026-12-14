@@ -311,24 +311,33 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         d.pendingReroll = true; saveAll();
         rollingPlayers.add(player.getUniqueId());
         player.sendTitle(ChatColor.DARK_PURPLE + "REROLLING", ChatColor.LIGHT_PURPLE + "The Void is reshaping your fate...", 2, 30, 5);
-        player.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.LEVITATION, 45, 0, true, false, false));
+        player.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.LEVITATION, 85, 0, true, false, false));
         fx.rerollStart(player);
         new org.bukkit.scheduler.BukkitRunnable() {
             int ticks = 0;
             @Override public void run() {
-                if (!player.isOnline() || ticks++ >= 20) { cancel(); return; }
+                if (!player.isOnline() || ticks++ >= 40) { cancel(); return; }
                 Location center = player.getLocation();
-                double rotation = ticks * 0.42;
-                for (int i = 0; i < 18; i++) {
-                    double angle = rotation + (Math.PI * 2.0 * i / 18.0);
-                    double x = Math.cos(angle) * 0.85;
-                    double z = Math.sin(angle) * 0.85;
-                    double y = 0.45 + (i % 3) * 0.48;
-                    fx.rerollPoint(center.clone().add(x, y, z), i);
+                double rotation = ticks * 0.22;
+                String[] orbitAnomalies = {"VOID", "VOLTAGE", "AIR", "PYRO"};
+                for (int anomalyIndex = 0; anomalyIndex < orbitAnomalies.length; anomalyIndex++) {
+                    String anomaly = orbitAnomalies[anomalyIndex];
+                    double phase = rotation + anomalyIndex * (Math.PI * 2.0 / orbitAnomalies.length);
+                    double orbitRadius = 1.05 + anomalyIndex * 0.10;
+                    double orbitHeight = 0.45 + anomalyIndex * 0.48;
+                    for (int point = 0; point < 8; point++) {
+                        double angle = phase + (Math.PI * 2.0 * point / 8.0);
+                        Location particle = center.clone().add(Math.cos(angle) * orbitRadius,
+                                orbitHeight + Math.sin(angle * 2.0 + ticks * 0.12) * 0.10,
+                                Math.sin(angle) * orbitRadius);
+                        fx.rerollOrbitPoint(particle, anomaly, point);
+                    }
                 }
             }
         }.runTaskTimer(this, 0L, 2L);
-        Bukkit.getScheduler().runTaskLater(this, () -> { if (player.isOnline()) finishReroll(player); rollingPlayers.remove(player.getUniqueId()); }, 40L);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (player.isOnline()) finishReroll(player);
+        }, 80L);
     }
     private void finishReroll(Player player) {
         PlayerData d = profile(player.getUniqueId());
@@ -338,6 +347,26 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         assign(player, next);
         player.sendTitle(ChatColor.DARK_PURPLE + "ANOMALY", ChatColor.LIGHT_PURPLE + next, 2, 45, 10);
         fx.rerollFinish(player);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onRerollDamage(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (event.getEntity() instanceof Player player && rollingPlayers.contains(player.getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onRerollMove(PlayerMoveEvent event) {
+        if (!rollingPlayers.contains(event.getPlayer().getUniqueId()) || event.getTo() == null) return;
+        Location from = event.getFrom();
+        Location to = event.getTo();
+        if (from.getX() != to.getX() || from.getY() != to.getY() || from.getZ() != to.getZ()) {
+            Location locked = from.clone();
+            locked.setYaw(to.getYaw());
+            locked.setPitch(to.getPitch());
+            event.setTo(locked);
+        }
     }
 
     @EventHandler public void onJoin(PlayerJoinEvent e) {
