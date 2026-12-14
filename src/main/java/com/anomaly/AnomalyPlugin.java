@@ -308,6 +308,18 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             spawnParticle(Particle.ELECTRIC_SPARK, victimEntity.getLocation(), 30, .5, .6, .5, .08);
         }
     }
+    @EventHandler public void onEnvironmentalDamage(org.bukkit.event.entity.EntityDamageEvent e) {
+        if (e instanceof EntityDamageByEntityEvent || !(e.getEntity() instanceof Player victim)) return;
+        PlayerData d = profile(victim.getUniqueId());
+        if (!d.anomaly.equals("VOLTAGE") || d.stage < 2 || System.currentTimeMillis() < d.shieldReadyAt
+                || shieldProcessing.contains(victim.getUniqueId())) return;
+        d.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
+        double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("voltage.arc-shield-reduction", .5)));
+        e.setDamage(e.getDamage() * (1.0 - reduction));
+        spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 28, .55, .6, .55, .08);
+        playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
+    }
+
     private Player resolvePlayerAttacker(Entity source) {
         if (source instanceof Player p) return p;
         if (source instanceof Projectile projectile && projectile.getShooter() instanceof Player p) return p;
