@@ -30,10 +30,9 @@ GitHub Actions builds the plugin on pushes to `main`. To download the latest bui
 | Command | Description |
 |---|---|
 | `/anomaly roll` | Run the Anomaly roller |
-| `/anomaly abilities` | Show your Anomaly, stage, progression, death counter, and equipped slots |
-| `/anomaly cast <ability>` | Use an unlocked ability |
-| `/anomaly equip <1-3> <ability>` | Equip an unlocked ability in a slot |
-| `/anomaly castslot <1-3>` | Cast the ability in that slot |
+| `/anomaly abilities` | Show your current Anomaly stage and Shift-click ability controls |
+| `/anomaly progress` | Show kills needed for the next stage and deaths until regression |
+Abilities activate automatically from your Anomaly stage; no equipping or cast command is required. Hold Shift and left-click, right-click, or press F (offhand) as listed by `/anomaly abilities`.
 | `/anomaly trust <player>` | Send a mutual-trust request |
 | `/anomaly trust accept <player>` | Accept a trust request |
 | `/anomaly trust deny <player>` | Deny a trust request |
@@ -75,9 +74,9 @@ All commands below require `anomaly.admin`.
 
 | Anomaly | Stage | Active abilities |
 |---|---:|---|
-| VOID | 1 | Void Burst |
-| VOID | 2 | Void Burst+, Void Step |
-| VOID | 3 | Singularity Burst, Rift Walk, Black Hole |
+| VOID | 1 | Void Collapse (Shift + Left Click) |
+| VOID | 2 | Void Collapse (Shift + Left Click), Void Step (Shift + Right Click) |
+| VOID | 3 | Void Collapse (Shift + Left Click), Void Step (Shift + Right Click), Void Domain (Shift + F) |
 | VOLTAGE | 1 | Lightning Strike |
 | VOLTAGE | 2 | Lightning Strike+, Flash Dash |
 | VOLTAGE | 3 | Thunderstorm, Thunder Dash, Godstrike |
@@ -91,7 +90,7 @@ VOID passives: Void Energy, Void Recovery, and Dark Matter. VOLTAGE passives: St
 
 ## Trader and crafting
 
-The Anomaly Trader is spawned with `/anomaly trader spawn`. Its protected villager and saved location persist across restarts. The GUI sells Reroll Tokens and Stage 2/3 Upgraders. Purchases require Vault plus a compatible economy provider and may also require Anomaly Fragments.
+The Anomaly Trader is spawned with `/anomaly trader spawn`. Its protected purple-robed villager and saved location persist across restarts. The GUI sells Reroll Tokens, Anomaly Fragments, Void Crystals, and Ancient Cores. Upgraders are not sold by the Trader; they are crafted or earned through kills.
 
 Custom materials are identified by PersistentDataContainer data, not by display name. Stage 2/3 Upgraders use the custom crafting recipes in `config.yml`, including the configured material counts and Gold costs.
 
