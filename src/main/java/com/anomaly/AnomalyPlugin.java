@@ -152,7 +152,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         d.anomaly = type.toUpperCase(Locale.ROOT); d.stage = 1; d.kills = 0; d.deaths = 0;
         d.slots.clear(); d.abilityCooldowns.clear(); d.staticCharged = false; d.pendingReroll = false; d.chargeStartedAt = System.currentTimeMillis();
         updateVoidAttributes(p);
-        p.sendMessage(msg("&dYour Anomaly is &f" + d.anomaly + "&d."));
+        p.sendMessage(msg(getConfig().getString("messages.assigned", "&dYour Anomaly is &f%anomaly%&d.").replace("%anomaly%", d.anomaly)));
         spawnParticle(Particle.PORTAL, p.getLocation().add(0, 1, 0), 45, .6, 1, .6, .08);
         playSound(p.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, .8f, .7f);
         saveAll();
@@ -230,7 +230,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             if (vd.deaths >= threshold) {
                 if (vd.stage > 1) {
                     vd.stage--; updateVoidAttributes(victim);
-                    victim.sendMessage(msg("&cYour Anomaly regressed to Stage " + vd.stage + "."));
+                    victim.sendMessage(msg(getConfig().getString("messages.stage-down", "&cYour Anomaly regressed to Stage %stage%.").replace("%stage%", String.valueOf(vd.stage))));
                     spawnParticle(Particle.SMOKE, victim.getLocation(), 35, .8, .5, .8, .04);
                     playSound(victim.getLocation(), Sound.ENTITY_WITHER_HURT, .7f, .7f);
                 }
@@ -258,7 +258,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void evolve(Player p, int stage) {
         PlayerData d = profile(p.getUniqueId()); d.stage = Math.min(3, Math.max(1, stage));
-        p.sendMessage(msg("&aYour Anomaly evolved to Stage " + d.stage + "!"));
+        p.sendMessage(msg(getConfig().getString("messages.stage-up", "&aYour Anomaly evolved to Stage %stage%!").replace("%stage%", String.valueOf(d.stage))));
         spawnParticle(Particle.END_ROD, p.getLocation().add(0, 1, 0), 35, .7, .8, .7, .06);
         updateVoidAttributes(p);
         playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
