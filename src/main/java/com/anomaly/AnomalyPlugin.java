@@ -221,6 +221,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (e.getHand() != EquipmentSlot.HAND || e.getItem() == null) return;
         String kind = e.getItem().getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
         if (kind == null) return;
+        e.setCancelled(true);
         Player p = e.getPlayer(); PlayerData d = profile(p.getUniqueId());
         if (kind.equals("REROLL")) { if (d.anomaly.isBlank()) { tell(p, "&cYou do not have an Anomaly."); return; } consumeOne(e.getItem(), p); assign(p, randomAnomaly(d.anomaly)); }
         else if (kind.startsWith("UPGRADER_")) {
@@ -266,9 +267,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (until > now) { tell(p, "&c" + ((until - now + 999) / 1000) + "s cooldown remaining."); return false; }
         d.abilityCooldowns.put(key, now + seconds * 1000L); return true;
     }
-    private List<Player> targets(Player p, double radius) {
-        return p.getNearbyEntities(radius, radius, radius).stream().filter(Player.class::isInstance).map(Player.class::cast)
-                .filter(t -> !t.equals(p) && !trusted(p.getUniqueId(), t.getUniqueId())).toList();
+    private List<Player> targets(Player p, double radius) { return targetsAt(p, p.getLocation(), radius); }
+    private List<Player> targetsAt(Player caster, Location center, double radius) {
+        double squared = radius * radius;
+        return center.getWorld().getNearbyEntities(center, radius, radius, radius).stream()
+                .filter(Player.class::isInstance).map(Player.class::cast)
+                .filter(t -> !t.equals(caster) && t.getWorld().equals(center.getWorld()) && t.getLocation().distanceSquared(center) <= squared
+                        && !trusted(caster.getUniqueId(), t.getUniqueId())).toList();
     }
     private void damage(Player caster, Player target, double amount) {
         if (target.isOnline() && !trusted(caster.getUniqueId(), target.getUniqueId())) {
@@ -303,7 +308,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double radius=getConfig().getDouble("settings.abilities.void.black-hole.radius",8), dmg=getConfig().getDouble("settings.abilities.void.black-hole.damage-per-second",1);
                 new org.bukkit.scheduler.BukkitRunnable(){int tick=0; public void run(){if(!p.isOnline()||tick++>=duration*4){cancel();return;}
                     p.getWorld().spawnParticle(Particle.PORTAL,center,35,1,1,1,.02);
-                    for(Player t:targets(p,radius)){Vector v=center.toVector().subtract(t.getLocation().toVector()).normalize().multiply(.25);t.setVelocity(v);if(tick%4==0)damage(p,t,dmg);}
+                    for(Player t:targetsAt(p,center,radius)){Vector delta=center.toVector().subtract(t.getLocation().toVector());if(delta.lengthSquared()>0.0001)t.setVelocity(delta.normalize().multiply(.25));if(tick%4==0)damage(p,t,dmg);}
                 }}.runTaskTimer(this,0L,5L); p.playSound(center,Sound.BLOCK_RESPAWN_ANCHOR_CHARGE,1,.5f); }
             default -> tell(p,"&cUnknown Void ability.");
         }
@@ -318,8 +323,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void castVoltage(Player p,String a,PlayerData d) {
         switch(a) {
-            case "lightning-strike", "lightning-strike-plus" -> {int cd=getConfig().getInt("settings.abilities.voltage.lightning-strike.cooldown",10);if(!ready(p,d,a,cd))return;
-                double range=getConfig().getDouble("settings.abilities.voltage.lightning-strike.range",24),radius=getConfig().getDouble("settings.abilities.voltage.lightning-strike.radius",3.5),dmg=getConfig().getDouble("settings.abilities.voltage.lightning-strike.damage",4);
+            case "lightning-strike", "lightning-strike-plus" -> {boolean upgraded=a.equals("lightning-strike-plus");String path=upgraded?"settings.abilities.voltage.lightning-strike-plus":"settings.abilities.voltage.lightning-strike";int cd=getConfig().getInt(path+".cooldown",10);if(!ready(p,d,a,cd))return;
+                double range=getConfig().getDouble(path+".range",24),radius=getConfig().getDouble(path+".radius",upgraded?5.0:3.5),dmg=getConfig().getDouble(path+".damage",upgraded?6.0:4.0);
                 Location hit=p.getTargetBlockExact((int)range)==null?p.getLocation().add(p.getLocation().getDirection().multiply(range)):p.getTargetBlockExact((int)range).getLocation().add(.5,1,.5);
                 p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,hit,80,1,1,1,.12);p.getWorld().strikeLightningEffect(hit);
                 for(Entity e:hit.getWorld().getNearbyEntities(hit,radius,radius,radius))if(e instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);
@@ -359,7 +364,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
     private void loadTrusts(){
         if(!trustFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(trustFile);
-        for(String key:y.getConfigurationSection("alliances") == null ? Collections.<String>emptySet() : y.getConfigurationSection("alliances").getKeys(false))try{UUID id=UUID.fromString(key);Set<UUID> set=new HashSet<>();for(String v:y.getStringList("alliances."+key))try{set.add(UUID.fromString(v));}catch(IllegalArgumentException ignored){}trusts.put(id,set);}catch(IllegalArgumentException ignored){}
+        ConfigurationSection alliances=y.getConfigurationSection("alliances");
+        if(alliances!=null){for(String key:alliances.getKeys(false))try{UUID id=UUID.fromString(key);Set<UUID> set=new HashSet<>();for(String v:y.getStringList("alliances."+key))try{set.add(UUID.fromString(v));}catch(IllegalArgumentException ignored){}trusts.put(id,set);}catch(IllegalArgumentException ignored){}}
+        else {for(String key:y.getKeys(false))try{UUID id=UUID.fromString(key);Set<UUID> set=new HashSet<>();for(String v:y.getStringList(key))try{set.add(UUID.fromString(v));}catch(IllegalArgumentException ignored){}trusts.put(id,set);}catch(IllegalArgumentException ignored){}}
         ConfigurationSection pending=y.getConfigurationSection("requests");if(pending!=null)for(String recipient:pending.getKeys(false))try{UUID to=UUID.fromString(recipient);ConfigurationSection senders=pending.getConfigurationSection(recipient);if(senders==null)continue;Map<UUID,Long> map=new HashMap<>();for(String sender:senders.getKeys(false))try{long expiry=senders.getLong(sender);if(expiry>System.currentTimeMillis())map.put(UUID.fromString(sender),expiry);}catch(IllegalArgumentException ignored){}if(!map.isEmpty())requests.put(to,map);}catch(IllegalArgumentException ignored){}
     }
     private void saveTrusts(){
@@ -385,8 +392,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{evolve(t,Integer.parseInt(args[2]));saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
             case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";t.getInventory().addItem(customItem(kind));tell(sender,"&aItem given.");}
             case "reset"->{if(args.length<2){tell(sender,"&cUsage: /anomaly reset <player>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}data.remove(t.getUniqueId());saveAll();tell(sender,"&aAnomaly data reset for "+t.getName()+".");}
-            case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long end=System.currentTimeMillis()+Math.max(0,Integer.parseInt(args[2]))*1000L;PlayerData d=profile(t.getUniqueId());for(String k:new ArrayList<>(d.abilityCooldowns.keySet()))d.abilityCooldowns.put(k,end);tell(sender,"&aCooldowns updated.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
-            case "reload"->{reloadConfig();tell(sender,"&aConfiguration reloaded.");}
+            case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long seconds=Math.max(0,Long.parseLong(args[2]));long end=System.currentTimeMillis()+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
+            case "ability"->{if(args.length<4){tell(sender,"&cUsage: /anomaly ability <player> <slot> <ability>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int slot=Integer.parseInt(args[2]);String ability=args[3].toLowerCase(Locale.ROOT).replace('_','-');PlayerData d=profile(t.getUniqueId());if(slot<1||slot>3||!abilityAllowed(d.anomaly,ability)){tell(sender,"&cInvalid slot or ability for that player's Anomaly.");return true;}d.slots.put(slot,ability);saveAll();tell(sender,"&aEquipped "+ability+" in slot "+slot+" for "+t.getName()+".");}catch(NumberFormatException ex){tell(sender,"&cSlot must be 1, 2, or 3.");}}
+            case "reload"->{reloadConfig();tell(sender,"&aConfiguration reloaded.");for(Player online:Bukkit.getOnlinePlayers())updateVoidAttributes(online);}
             case "trader"->{tell(sender,"&cTrader GUI is not available in this initial commit yet.");}
             default -> tell(sender,"&cUnknown command. Use /anomaly.");
         }return true;
@@ -400,8 +408,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(action.equals("requests")){tell(p,"&dPending requests: &f"+requests.getOrDefault(id,Map.of()).keySet().stream().map(u->Bukkit.getOfflinePlayer(u).getName()).toList());return;}
         if(a.length<3){tell(p,"&cSpecify a player.");return;}
         Player other=online(a[2]);if(other==null){tell(p,"&cThat player must be online.");return;}UUID oid=other.getUniqueId();
-        if(action.equals("accept")){Long expiry=requests.getOrDefault(id,Map.of()).get(oid);if(expiry==null||expiry<System.currentTimeMillis()){tell(p,"&cNo valid request from that player.");return;}requests.get(id).remove(oid);trusts.computeIfAbsent(id,k->new HashSet<>()).add(oid);trusts.computeIfAbsent(oid,k->new HashSet<>()).add(id);saveTrusts();tell(p,"&aYou are now mutually trusted with "+other.getName()+".");tell(other,"&a"+p.getName()+" accepted your trust request.");}
-        else if(action.equals("deny")){Map<UUID,Long> r=requests.get(id);if(r!=null)r.remove(oid);tell(p,"&7Request denied.");}
+        if(action.equals("accept")){Long expiry=requests.getOrDefault(id,Map.of()).get(oid);if(expiry==null||expiry<System.currentTimeMillis()){tell(p,"&cNo valid request from that player.");return;}int max=getConfig().getInt("settings.trust.max-trusted-players",0);if(max>0&&(trusts.getOrDefault(id,Set.of()).size()>=max||trusts.getOrDefault(oid,Set.of()).size()>=max)){requests.getOrDefault(id,Map.of()).remove(oid);saveTrusts();tell(p,"&cOne of you has reached the trust limit.");return;}requests.get(id).remove(oid);trusts.computeIfAbsent(id,k->new HashSet<>()).add(oid);trusts.computeIfAbsent(oid,k->new HashSet<>()).add(id);saveTrusts();tell(p,"&aYou are now mutually trusted with "+other.getName()+".");tell(other,"&a"+p.getName()+" accepted your trust request.");}
+        else if(action.equals("deny")){Map<UUID,Long> r=requests.get(id);if(r!=null)r.remove(oid);saveTrusts();tell(p,"&7Request denied.");}
         else if(action.equals("remove")){Set<UUID>s=trusts.get(id);if(s!=null)s.remove(oid);s=trusts.get(oid);if(s!=null)s.remove(id);saveTrusts();tell(p,"&cTrust removed.");}
         else {if(oid.equals(id)){tell(p,"&cYou cannot trust yourself.");return;}long now=System.currentTimeMillis();PlayerData d=profile(id);
             if(trusted(id,oid)){tell(p,"&cAlready trusted.");return;}
@@ -417,7 +425,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(args.length==1)return List.of("roll","rollall","cast","castslot","equip","abilities","trust","give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem","trader","reload").stream().filter(x->x.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
         if(args.length==2&&args[0].equalsIgnoreCase("cast"))return List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike");
         if(args.length==3&&args[0].equalsIgnoreCase("equip"))return List.of("void-burst","void-burst-plus","void-step","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike");
-        if(args.length==2&&Set.of("give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem").contains(args[0].toLowerCase(Locale.ROOT)))return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
+        if(args.length==2&&Set.of("give","random","setstage","upgrader","rerolltoken","cooldown","reset","giveitem","ability").contains(args[0].toLowerCase(Locale.ROOT)))return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
+        if(args.length==3&&args[0].equalsIgnoreCase("ability"))return List.of("1","2","3");
         return Collections.emptyList();
     }
 }
