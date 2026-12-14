@@ -32,7 +32,7 @@ GitHub Actions builds the plugin on pushes to `main`. To download the latest bui
 | `/anomaly roll` | Run the Anomaly roller |
 | `/anomaly abilities` | Show your current Anomaly stage and ability controls |
 | `/anomaly progress` | Show kills needed for the next stage and deaths until regression |
-Abilities require the matching Anomaly item to be held in your main hand. Use Shift + Left Click for the first ability, Shift + Right Click for the second ability, and Right Click (without sneaking) for the third ability. Anomaly items cannot be dropped, stored in containers, or lost on death.
+Abilities require the matching Anomaly item to be held in your main hand. Use Left Click for the first ability, Right Click for the second ability, and Right Click (without sneaking) for the third ability. Anomaly items cannot be dropped, stored in containers, or lost on death.
 | `/anomaly trust <player>` | Send a mutual-trust request |
 | `/anomaly trust accept <player>` | Accept a trust request |
 | `/anomaly trust deny <player>` | Deny a trust request |
