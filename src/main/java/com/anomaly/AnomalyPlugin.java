@@ -99,6 +99,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (location == null || location.getWorld() == null || !getConfig().getBoolean("settings.effects.particles-enabled", true)) return;
         location.getWorld().spawnParticle(particle, location, count, offsetX, offsetY, offsetZ, extra);
     }
+    private void spawnParticle(Particle particle, Location location, int count) { spawnParticle(particle, location, count, 0, 0, 0, 0); }
     private void playSound(Location location, Sound sound, float volume, float pitch) {
         if (location == null || location.getWorld() == null || !getConfig().getBoolean("settings.effects.sounds-enabled", true)) return;
         location.getWorld().playSound(location, sound, volume, pitch);
