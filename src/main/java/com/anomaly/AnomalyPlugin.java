@@ -269,8 +269,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (!(e.getEntity() instanceof LivingEntity victimEntity)) return;
         Player victim = victimEntity instanceof Player player ? player : null;
         Player attacker = resolvePlayerAttacker(e.getDamager());
-        if (attacker == null) return;
-        if (victim != null && getConfig().getBoolean("settings.trust.enabled", true)
+        if (victim != null && attacker != null && getConfig().getBoolean("settings.trust.enabled", true)
                 && getConfig().getBoolean("settings.trust.protect-all-pvp", true)
                 && trusted(attacker.getUniqueId(), victim.getUniqueId())) { e.setCancelled(true); return; }
         if (victim != null) {
@@ -284,13 +283,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double shock = Math.max(0, getConfig().getDouble("voltage.arc-shield-shock-damage", 1.5));
                 spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 28, .55, .6, .55, .08);
                 playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
-                if (shock > 0 && !attacker.equals(victim)) {
+                if (attacker != null && shock > 0 && !attacker.equals(victim)) {
                     shieldProcessing.add(victim.getUniqueId()); shieldProcessing.add(attacker.getUniqueId());
                     try { attacker.damage(shock, victim); }
                     finally { shieldProcessing.remove(victim.getUniqueId()); shieldProcessing.remove(attacker.getUniqueId()); }
                 }
             }
         }
+        if (attacker == null) return;
         PlayerData attackerData = profile(attacker.getUniqueId());
         if (attackerData.anomaly.equals("VOLTAGE") && attackerData.staticCharged) {
             e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("voltage.static-charge-bonus-damage", 2.0)));
