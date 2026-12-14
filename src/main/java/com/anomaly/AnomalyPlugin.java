@@ -306,9 +306,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private void giveAnomalyItem(Player player, String anomaly) {
-        for (org.bukkit.inventory.ItemStack stack : player.getInventory().getContents()) {
-            if (isAnomalyItem(stack)) player.getInventory().remove(stack);
-        }
+        for(int i=0;i<player.getInventory().getSize();i++) if(isAnomalyItem(player.getInventory().getItem(i))) player.getInventory().setItem(i,null);
+        org.bukkit.inventory.ItemStack[] armor=player.getInventory().getArmorContents();
+        for(int i=0;i<armor.length;i++) if(isAnomalyItem(armor[i])) armor[i]=null;
+        player.getInventory().setArmorContents(armor);
+        if(isAnomalyItem(player.getInventory().getItemInOffHand())) player.getInventory().setItemInOffHand(null);
         Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(customItem(anomalyItemKind(anomaly)));
         if (!leftovers.isEmpty()) tell(player, "&cYour Anomaly is assigned, but your inventory is full. Make room for its Anomaly item.");
     }
@@ -946,10 +948,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
         if (traderUuid != null && spawned) y.set("uuid", traderUuid.toString());
         File target = traderFile; File folder = getDataFolder(); java.util.logging.Logger logger = getLogger();
-        storageExecutor.execute(() -> {
-            try { folder.mkdirs(); y.save(target); }
-            catch (IOException ex) { logger.severe("Could not save Trader location: " + ex.getMessage()); }
-        });
+        storageExecutor.execute(() -> writeYamlAtomically(target, y, logger, "Trader data"));
     }
     private void spawnTrader(Location location) {
         if (location == null || location.getWorld() == null) return;
@@ -1121,7 +1120,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         String path="settings.abilities."+d.anomaly.toLowerCase(Locale.ROOT)+"."+a; if(!ready(p,d,a,getConfig().getInt(path+".cooldown",20)))return;
         Location c=p.getTargetBlockExact(28)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(28).getLocation().add(.5,1,.5);
         switch(a){
-        case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){d.abilityCooldowns.remove(a);return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);tell(p,"&bRimebrand marked!");}
+        case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){d.abilityCooldowns.remove(a);saveAll();return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);tell(p,"&bRimebrand marked!");}
         case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){d.abilityCooldowns.remove(a);return;}UUID id=t.getUniqueId();int count=getConfig().getInt(path+".crystals",5);Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
         case "glacial-cataclysm"->{double r=getConfig().getDouble(path+".radius",6);fx.glacialWarning(c,r);for(int i=0;i<7;i++){final int n=i;Bukkit.getScheduler().runTaskLater(this,()->{Location q=c.clone().add(Math.cos(n*6.28/7)*r*.65,0,Math.sin(n*6.28/7)*r*.65);fx.glacialImpact(q);for(Player t:targetsAt(p,q,2))damage(p,t,getConfig().getDouble(path+".damage",12));},10+n*3);}}
         case "stoneguard"->{int dur=getConfig().getInt(path+".duration",8);stoneguardUntil.put(p.getUniqueId(),System.currentTimeMillis()+dur*1000L);fx.stoneguard(p.getLocation());}
@@ -1182,7 +1181,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             }
             case "void-domain" -> {
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.void.void-domain.cooldown", 90))) return;
-                if (voidDomainActive) { d.abilityCooldowns.remove(a); tell(p, "&cA Void Domain is already active."); return; }
+                if (voidDomainActive) { d.abilityCooldowns.remove(a); saveAll(); tell(p, "&cA Void Domain is already active."); return; }
                 createVoidDomain(p);
             }
             default -> tell(p, "&cUnknown Void ability.");
@@ -1812,11 +1811,30 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void loadData() {
         if(!dataFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(dataFile);
         for(String key:y.getKeys(false))try{UUID id=UUID.fromString(key);PlayerData d=new PlayerData();String path=key+".";
-            d.anomaly=y.getString(path+"anomaly","");d.stage=y.getInt(path+"stage",1);d.kills=y.getInt(path+"kills",0);d.deaths=y.getInt(path+"deaths",0);d.pendingReroll=y.getBoolean(path+"pending-reroll",false);d.lastRequest=y.getLong(path+"last-request",0L);d.lightningShotsUsed=Math.max(0,y.getInt(path+"lightning-shots-used",0));
+            d.anomaly=Objects.toString(y.getString(path+"anomaly",""),"");d.stage=Math.max(1,Math.min(3,y.getInt(path+"stage",1)));d.kills=Math.max(0,y.getInt(path+"kills",0));d.deaths=Math.max(0,y.getInt(path+"deaths",0));d.pendingReroll=y.getBoolean(path+"pending-reroll",false);d.lastRequest=Math.max(0L,y.getLong(path+"last-request",0L));d.lightningShotsUsed=Math.max(0,y.getInt(path+"lightning-shots-used",0));
             ConfigurationSection cds=y.getConfigurationSection(path+"cooldowns");if(cds!=null)for(String s:cds.getKeys(false)){long until=cds.getLong(s,0L);if(until>0L)d.abilityCooldowns.put(s,until);}
             ConfigurationSection slots=y.getConfigurationSection(path+"ability-slots");if(slots!=null)for(String slot:slots.getKeys(false))try{int n=Integer.parseInt(slot);String ability=slots.getString(slot);if(n>=1&&n<=3&&ability!=null&&abilityAllowed(d.anomaly,ability))d.abilitySlots.put(n,ability);}catch(NumberFormatException ignored){}
             data.put(id,d);}catch(IllegalArgumentException ignored){}
     }
+    private void writeYamlAtomically(File target, YamlConfiguration yaml, java.util.logging.Logger logger, String label) {
+        File folder=target.getParentFile();
+        File temporary=null;
+        try {
+            if(folder!=null) java.nio.file.Files.createDirectories(folder.toPath());
+            temporary=File.createTempFile(target.getName(), ".tmp", folder);
+            java.nio.file.Files.writeString(temporary.toPath(),yaml.saveToString(),java.nio.charset.StandardCharsets.UTF_8);
+            try {
+                java.nio.file.Files.move(temporary.toPath(),target.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch(java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                java.nio.file.Files.move(temporary.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch(IOException ex) {
+            logger.severe("Could not save "+label+": "+ex.getMessage());
+        } finally {
+            if(temporary!=null&&temporary.exists()&&!temporary.delete()) logger.warning("Could not remove temporary "+label+" file "+temporary.getName());
+        }
+    }
+
     private void saveAll() {
         if (dataFile == null) return;
         YamlConfiguration snapshot = new YamlConfiguration();
@@ -1829,10 +1847,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             for (var ability : d.abilitySlots.entrySet()) snapshot.set(path + ".ability-slots." + ability.getKey(), ability.getValue());
         }
         File target = dataFile; File folder = getDataFolder(); java.util.logging.Logger logger = getLogger();
-        storageExecutor.execute(() -> {
-            try { folder.mkdirs(); snapshot.save(target); }
-            catch (IOException ex) { logger.severe("Could not save player data: " + ex.getMessage()); }
-        });
+        storageExecutor.execute(() -> writeYamlAtomically(target, snapshot, logger, "player data"));
     }
     private void loadTrusts(){
         if(!trustFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(trustFile);
@@ -1849,10 +1864,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         for (var entry : requests.entrySet()) for (var request : entry.getValue().entrySet())
             if (request.getValue() > now) snapshot.set("requests." + entry.getKey() + "." + request.getKey(), request.getValue());
         File target = trustFile; File folder = getDataFolder(); java.util.logging.Logger logger = getLogger();
-        storageExecutor.execute(() -> {
-            try { folder.mkdirs(); snapshot.save(target); }
-            catch (IOException ex) { logger.severe("Could not save trusts: " + ex.getMessage()); }
-        });
+        storageExecutor.execute(() -> writeYamlAtomically(target, snapshot, logger, "trust data"));
     }
 
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args) {
@@ -1869,7 +1881,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int stage=Integer.parseInt(args[2]);if(stage<1||stage>3){tell(sender,"&cStage must be 1, 2, or 3.");return true;}evolve(t,stage);saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
             case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}if(sub.equals("upgrader")&&(args.length<3||!Set.of("2","3").contains(args[2]))){tell(sender,"&cUsage: /anomaly upgrader <player> <2|3>");return true;}if(sub.equals("giveitem")&&args.length<3){tell(sender,"&cUsage: /anomaly giveitem <player> <item>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";if(!Set.of("REROLL","UPGRADER_2","UPGRADER_3","FRAGMENT","CRYSTAL","CORE").contains(kind)){tell(sender,"&cItem must be FRAGMENT, CRYSTAL, CORE, REROLL, or an upgrader.");return true;}Map<Integer,org.bukkit.inventory.ItemStack> leftovers=t.getInventory().addItem(customItem(kind));leftovers.values().forEach(item->t.getWorld().dropItemNaturally(t.getLocation(),item));tell(sender,"&aItem given.");}
             case "reset"->{if(args.length<2){tell(sender,"&cUsage: /anomaly reset <player>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}data.remove(t.getUniqueId());org.bukkit.scheduler.BukkitTask task=rollTasks.remove(t.getUniqueId());if(task!=null)task.cancel();rollingPlayers.remove(t.getUniqueId());updateVoidAttributes(t);saveAll();tell(sender,"&aAnomaly progression reset for "+t.getName()+". Inventory and unrelated player data were not changed.");}
-            case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long seconds=Math.max(0,Long.parseLong(args[2]));long end=System.currentTimeMillis()+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-collapse","void-step","void-domain","void-burst","void-burst-plus","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike","air-dash","gale-burst","tempest-slam")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
+            case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long seconds=Math.max(0,Math.min(Long.MAX_VALUE/1000L,Long.parseLong(args[2])));long end=System.currentTimeMillis()+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-collapse","void-step","void-domain","void-burst","void-burst-plus","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike","air-dash","gale-burst","tempest-slam")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
             case "ability"->{if(args.length<4){tell(sender,"&cUsage: /anomaly ability <player> <slot 1-3> <ability>");return true;}Player target=online(args[1]);if(target==null){tell(sender,"&cPlayer must be online.");return true;}int slot;try{slot=Integer.parseInt(args[2]);}catch(NumberFormatException ex){tell(sender,"&cSlot must be 1, 2, or 3.");return true;}if(slot<1||slot>3){tell(sender,"&cSlot must be 1, 2, or 3.");return true;}PlayerData td=profile(target.getUniqueId());String chosen=args[3].toLowerCase(Locale.ROOT).replace('_','-');if(td.anomaly.isBlank()||!abilityAllowed(td.anomaly,chosen)){tell(sender,"&cThat ability does not belong to the target's Anomaly.");return true;}if(requiredStage(chosen)>td.stage){tell(sender,"&cThat ability requires Stage "+requiredStage(chosen)+".");return true;}td.abilitySlots.put(slot,chosen);saveAll();tell(sender,"&aSet "+target.getName()+" slot "+slot+" to "+chosen+". Slot 1=main-hand left, 2=main-hand right, 3=offhand right.");}
             case "reload"->{reloadConfig();getConfig().options().copyDefaults(true);saveConfig();registerRecipes();tell(sender,"&aConfiguration reloaded with missing values restored to defaults.");for(Player online:Bukkit.getOnlinePlayers()){updateVoidAttributes(online);refreshAirFlight(online);}}
             case "trader"->{if(args.length<2){tell(sender,"&cUsage: /anomaly trader <spawn|remove|respawn>");return true;}switch(args[1].toLowerCase(Locale.ROOT)){case "spawn"->{if(!(sender instanceof Player p)){tell(sender,"&cOnly a player can choose the Trader spawn location.");return true;}spawnTrader(p.getLocation());tell(sender,"&aAnomaly Trader spawned.");}case "remove"->{removeTrader();tell(sender,"&aAnomaly Trader removed. Its saved location is kept.");}case "respawn"->{if(traderLocation==null){tell(sender,"&cNo saved Trader location. Use /anomaly trader spawn first.");return true;}spawnTrader(traderLocation);tell(sender,"&aAnomaly Trader respawned.");}default->tell(sender,"&cUsage: /anomaly trader <spawn|remove|respawn>");}}
