@@ -30,6 +30,7 @@ import org.bukkit.util.Vector;
 import java.io.File;
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.*;
 
 public final class AnomalyPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
     private final Map<UUID, PlayerData> data = new HashMap<>();
@@ -39,6 +40,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Set<UUID> abilityDamageCasters = new HashSet<>();
     private final Set<UUID> shieldProcessing = new HashSet<>();
     private final Set<UUID> rollingPlayers = new HashSet<>();
+    private final ExecutorService storageExecutor = Executors.newSingleThreadExecutor(task -> { Thread thread = new Thread(task, "AnomalySMP-Storage"); thread.setDaemon(true); return thread; });
     private File dataFile;
     private File trustFile;
     private File traderFile;
@@ -93,7 +95,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         getLogger().info("AnomalySMP enabled.");
     }
 
-    @Override public void onDisable() { saveAll(); saveTrusts(); saveTraderState(traderUuid != null); }
+    @Override public void onDisable() {
+        saveAll(); saveTrusts(); saveTraderState(traderShouldSpawn);
+        storageExecutor.shutdown();
+        try { if (!storageExecutor.awaitTermination(5, TimeUnit.SECONDS)) storageExecutor.shutdownNow(); }
+        catch (InterruptedException ex) { storageExecutor.shutdownNow(); Thread.currentThread().interrupt(); }
+    }
 
     private void spawnParticle(Particle particle, Location location, int count, double offsetX, double offsetY, double offsetZ, double extra) {
         if (location == null || location.getWorld() == null || !getConfig().getBoolean("settings.effects.particles-enabled", true)) return;
@@ -450,8 +457,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             y.set("yaw", traderLocation.getYaw()); y.set("pitch", traderLocation.getPitch());
         }
         if (traderUuid != null && spawned) y.set("uuid", traderUuid.toString());
-        try { getDataFolder().mkdirs(); y.save(traderFile); }
-        catch (IOException ex) { getLogger().severe("Could not save Trader location: " + ex.getMessage()); }
+        File target = traderFile;
+        storageExecutor.execute(() -> {
+            try { getDataFolder().mkdirs(); y.save(target); }
+            catch (IOException ex) { getLogger().severe("Could not save Trader location: " + ex.getMessage()); }
+        });
     }
     private void spawnTrader(Location location) {
         if (location == null || location.getWorld() == null) return;
@@ -707,10 +717,21 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             data.put(id,d);}catch(IllegalArgumentException ignored){}
     }
     private void saveAll() {
-        if(dataFile==null)return;YamlConfiguration y=new YamlConfiguration();
-        for(var entry:data.entrySet()){String p=entry.getKey().toString();PlayerData d=entry.getValue();y.set(p+".anomaly",d.anomaly);y.set(p+".stage",d.stage);y.set(p+".kills",d.kills);y.set(p+".deaths",d.deaths);y.set(p+".pending-reroll",d.pendingReroll);y.set(p+".last-request",d.lastRequest);
-            for(var s:d.slots.entrySet())y.set(p+".slots."+s.getKey(),s.getValue());for(var c:d.abilityCooldowns.entrySet())y.set(p+".cooldowns."+c.getKey(),c.getValue());}
-        try{getDataFolder().mkdirs();y.save(dataFile);}catch(IOException ex){getLogger().severe("Could not save player data: "+ex.getMessage());}
+        if (dataFile == null) return;
+        YamlConfiguration snapshot = new YamlConfiguration();
+        for (var entry : data.entrySet()) {
+            String path = entry.getKey().toString(); PlayerData d = entry.getValue();
+            snapshot.set(path + ".anomaly", d.anomaly); snapshot.set(path + ".stage", d.stage);
+            snapshot.set(path + ".kills", d.kills); snapshot.set(path + ".deaths", d.deaths);
+            snapshot.set(path + ".pending-reroll", d.pendingReroll); snapshot.set(path + ".last-request", d.lastRequest);
+            for (var slot : d.slots.entrySet()) snapshot.set(path + ".slots." + slot.getKey(), slot.getValue());
+            for (var cooldown : d.abilityCooldowns.entrySet()) snapshot.set(path + ".cooldowns." + cooldown.getKey(), cooldown.getValue());
+        }
+        File target = dataFile;
+        storageExecutor.execute(() -> {
+            try { getDataFolder().mkdirs(); snapshot.save(target); }
+            catch (IOException ex) { getLogger().severe("Could not save player data: " + ex.getMessage()); }
+        });
     }
     private void loadTrusts(){
         if(!trustFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(trustFile);
@@ -719,11 +740,18 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         else {for(String key:y.getKeys(false))try{UUID id=UUID.fromString(key);Set<UUID> set=new HashSet<>();for(String v:y.getStringList(key))try{set.add(UUID.fromString(v));}catch(IllegalArgumentException ignored){}trusts.put(id,set);}catch(IllegalArgumentException ignored){}}
         ConfigurationSection pending=y.getConfigurationSection("requests");if(pending!=null)for(String recipient:pending.getKeys(false))try{UUID to=UUID.fromString(recipient);ConfigurationSection senders=pending.getConfigurationSection(recipient);if(senders==null)continue;Map<UUID,Long> map=new HashMap<>();for(String sender:senders.getKeys(false))try{long expiry=senders.getLong(sender);if(expiry>System.currentTimeMillis())map.put(UUID.fromString(sender),expiry);}catch(IllegalArgumentException ignored){}if(!map.isEmpty())requests.put(to,map);}catch(IllegalArgumentException ignored){}
     }
-    private void saveTrusts(){
-        if(trustFile==null)return;YamlConfiguration y=new YamlConfiguration();
-        for(var e:trusts.entrySet())y.set("alliances."+e.getKey(),e.getValue().stream().map(UUID::toString).toList());
-        for(var e:requests.entrySet())for(var request:e.getValue().entrySet())if(request.getValue()>System.currentTimeMillis())y.set("requests."+e.getKey()+"."+request.getKey(),request.getValue());
-        try{getDataFolder().mkdirs();y.save(trustFile);}catch(IOException ex){getLogger().severe("Could not save trusts: "+ex.getMessage());}
+    private void saveTrusts() {
+        if (trustFile == null) return;
+        YamlConfiguration snapshot = new YamlConfiguration();
+        for (var entry : trusts.entrySet()) snapshot.set("alliances." + entry.getKey(), entry.getValue().stream().map(UUID::toString).toList());
+        long now = System.currentTimeMillis();
+        for (var entry : requests.entrySet()) for (var request : entry.getValue().entrySet())
+            if (request.getValue() > now) snapshot.set("requests." + entry.getKey() + "." + request.getKey(), request.getValue());
+        File target = trustFile;
+        storageExecutor.execute(() -> {
+            try { getDataFolder().mkdirs(); snapshot.save(target); }
+            catch (IOException ex) { getLogger().severe("Could not save trusts: " + ex.getMessage()); }
+        });
     }
 
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args) {
