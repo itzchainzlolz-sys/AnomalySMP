@@ -841,10 +841,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args) {
-        if(args.length==0){tell(sender,"&d/anomaly roll, trust <player>, abilities, give, setstage, upgrader, rerolltoken, cooldown, reset, trader, reload");return true;}
+        if(args.length==0){tell(sender,"&d/anomaly roll, trust <player>, abilities, progress, give, setstage, upgrader, rerolltoken, cooldown, reset, trader, reload");return true;}
         String sub=args[0].toLowerCase(Locale.ROOT);
         if(sub.equals("trust")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;trustCommand(p,args);return true;}
         if(sub.equals("abilities")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;PlayerData d=profile(p.getUniqueId());tell(p,"&dAnomaly: &f"+d.anomaly+" &7| Stage "+d.stage+" | Kills "+d.kills+" | Deaths "+d.deaths);tell(p,"&dShift + Left Click: &f"+Objects.toString(abilityForInput(d,"left"),"Locked"));tell(p,"&dShift + Right Click: &f"+Objects.toString(abilityForInput(d,"right"),"Locked"));tell(p,"&dShift + F (Offhand): &f"+Objects.toString(abilityForInput(d,"offhand"),"Locked"));return true;}
+        if(sub.equals("progress")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;PlayerData d=profile(p.getUniqueId());if(d.anomaly.isBlank()){tell(p,"&cYou do not have an Anomaly yet.");return true;}int stage2=Math.max(1,getConfig().getInt("settings.kills-stage-2",5));int stage3=Math.max(stage2,getConfig().getInt("settings.kills-stage-3",10));int deathLimit=Math.max(1,getConfig().getInt("settings.deaths-to-regress",5));tell(p,"&5&lAnomaly Progress");tell(p,"&dAnomaly: &f"+d.anomaly+" &7| &dStage: &f"+d.stage);if(d.stage>=3){tell(p,"&aStage 3 reached! &7You have unlocked the final stage.");}else{int target=d.stage==1?stage2:stage3;int next=d.stage+1;int remaining=Math.max(0,target-d.kills);tell(p,"&dNext Stage: &fStage "+next);tell(p,"&dKills: &f"+d.kills+"/"+target+" &7("+remaining+" more needed)");}if(d.stage>1){int deathsLeft=Math.max(0,deathLimit-d.deaths);tell(p,"&cDeaths until stage regression: &f"+deathsLeft+" &7("+d.deaths+"/"+deathLimit+")");}else{tell(p,"&cDeaths: &f"+d.deaths+"/"+deathLimit+" &7(Stage 1 cannot regress lower)");}return true;}
         if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;startRollAnimation(p);return true;}
         if(!admin(sender))return true;
         switch(sub){
@@ -949,7 +950,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> suggestions = new ArrayList<>();
         if (args.length == 1) {
-            suggestions.addAll(List.of("roll", "rollall", "abilities", "trust",
+            suggestions.addAll(List.of("roll", "rollall", "abilities", "progress", "trust",
                     "give", "random", "setstage", "upgrader", "rerolltoken", "cooldown", "reset", "giveitem",
                     "trader", "reload"));
         } else {
