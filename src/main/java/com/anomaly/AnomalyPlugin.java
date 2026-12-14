@@ -1548,14 +1548,22 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void restoreVoidDomain() {
         if (voidDomainTask != null) { voidDomainTask.cancel(); voidDomainTask = null; }
         if (voidDomainBuildTask != null) { voidDomainBuildTask.cancel(); voidDomainBuildTask = null; }
+        boolean hadSnapshot = !voidDomainOriginalBlocks.isEmpty();
+        boolean wasActive = voidDomainActive;
+        boolean restored = true;
         for (BlockState original : voidDomainOriginalBlocks.values()) {
-            original.update(true, false);
+            World world = original.getWorld();
+            if (world != null && !world.isChunkLoaded(original.getX() >> 4, original.getZ() >> 4))
+                world.getChunkAt(original.getX() >> 4, original.getZ() >> 4);
+            if (!original.update(true, false)) restored = false;
         }
         voidDomainOriginalBlocks.clear();
         voidDomainProtectedBlocks.clear();
-        if (voidDomainFile != null && voidDomainFile.exists() && !voidDomainFile.delete())
-            getLogger().warning("Could not delete the Void Domain recovery file after restoring blocks.");
-        boolean wasActive = voidDomainActive;
+        if ((hadSnapshot || wasActive) && restored && voidDomainFile != null
+                && voidDomainFile.exists() && !voidDomainFile.delete())
+            getLogger().warning("Void Domain blocks were restored, but the recovery file could not be deleted.");
+        else if (!restored)
+            getLogger().severe("Some Void Domain blocks could not be restored; the recovery file was kept for the next startup.");
         voidDomainActive = false;
         voidDomainSealed = false;
         voidDomainWorld = null;
