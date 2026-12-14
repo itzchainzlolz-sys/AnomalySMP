@@ -78,9 +78,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         int stage = 1, kills = 0, deaths = 0;
         final Map<String, Long> abilityCooldowns = new HashMap<>();
         long lastRequest = 0L;
-        long chargeStartedAt = System.currentTimeMillis();
         long shieldReadyAt = 0L;
-        boolean staticCharged = false;
+        int voltageHitStacks = 0;
         boolean pendingReroll = false;
         int lightningShotsUsed = 0;
     }
@@ -137,16 +136,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         };
     }
     private void tickPassives() {
-        long now = System.currentTimeMillis();
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerData d = profile(p.getUniqueId());
-            if (d.anomaly.equals("VOLTAGE") && d.stage >= 1 && !d.staticCharged) {
-                long chargeMs = Math.max(1, getConfig().getLong("voltage.static-charge-seconds", 12)) * 1000L;
-                if (now - d.chargeStartedAt >= chargeMs) {
-                    d.staticCharged = true;
-                    spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 1, 0), 18, .35, .45, .35, .04);
-                    playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, .5f, 1.8f);
-                }
+            if (d.anomaly.equals("VOLTAGE") && d.stage >= 1 && d.voltageHitStacks > 0) {
+                spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 1, 0), 2 + d.voltageHitStacks, .2, .35, .2, .01);
             }
         }
     }
@@ -165,6 +158,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             if (speedBonus > 0) speed.addModifier(new AttributeModifier(speedKey, speedBonus, AttributeModifier.Operation.ADD_NUMBER));
             if (knockback > 0) resistance.addModifier(new AttributeModifier(resistKey, knockback, AttributeModifier.Operation.ADD_NUMBER));
         }
+        NamespacedKey voltageKey = new NamespacedKey(this, "voltage_combo_speed");
+        speed.getModifiers().stream().filter(m -> voltageKey.equals(m.getKey())).toList().forEach(speed::removeModifier);
+        if (d.anomaly.equals("VOLTAGE") && d.stage >= 1 && d.voltageHitStacks > 0) {
+            double perStack = Math.max(0, getConfig().getDouble("voltage.combo-speed-per-hit", .006));
+            int maxStacks = Math.max(1, getConfig().getInt("voltage.combo-speed-max-stacks", 5));
+            double bonus = Math.min(.03, perStack * Math.min(d.voltageHitStacks, maxStacks));
+            if (bonus > 0) speed.addModifier(new AttributeModifier(voltageKey, bonus, AttributeModifier.Operation.ADD_NUMBER));
+        }
     }
     private String msg(String s) { return ChatColor.translateAlternateColorCodes('&', getConfig().getString("messages.prefix", "&5&lANOMALY &8» ") + s); }
     private void tell(CommandSender sender, String s) { sender.sendMessage(msg(s)); }
@@ -178,7 +179,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (activeRoll != null) activeRoll.cancel();
         rollingPlayers.remove(p.getUniqueId());
         d.anomaly = type.toUpperCase(Locale.ROOT); d.stage = 1; d.kills = 0; d.deaths = 0;
-        d.abilityCooldowns.clear(); d.staticCharged = false; d.pendingReroll = false; d.chargeStartedAt = System.currentTimeMillis();
+        d.abilityCooldowns.clear(); d.voltageHitStacks = 0; d.pendingReroll = false;
         updateVoidAttributes(p);
         p.sendMessage(msg(getConfig().getString("messages.assigned", "&dYour Anomaly is &f%anomaly%&d.").replace("%anomaly%", d.anomaly)));
         spawnParticle(Particle.PORTAL, p.getLocation().add(0, 1, 0), 45, .6, 1, .6, .08);
@@ -294,7 +295,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (kd.kills >= s3 && kd.stage < 3) evolve(killer, 3);
                 else if (kd.kills >= s2 && kd.stage < 2) evolve(killer, 2);
                 if (kd.stage >= 2 && kd.anomaly.equals("VOID")) {
-                    double heal = Math.min(getConfig().getDouble("void.kill-heal", 2.0), Math.max(0, getConfig().getDouble("void.kill-heal-cap", 4.0)));
+                    double heal = Math.min(getConfig().getDouble("void.kill-heal", 8.0), Math.max(0, getConfig().getDouble("void.kill-heal-cap", 8.0)));
                     killer.setHealth(Math.min(killer.getMaxHealth(), killer.getHealth() + heal));
                     spawnParticle(Particle.REVERSE_PORTAL, killer.getLocation().add(0, 1, 0), 12, .4, .5, .4, .02);
                 }
@@ -313,7 +314,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private boolean trusted(UUID a, UUID b) { return getConfig().getBoolean("settings.trust.enabled", true) && trusts.getOrDefault(a, Set.of()).contains(b) && trusts.getOrDefault(b, Set.of()).contains(a); }
     @EventHandler public void onDamage(EntityDamageByEntityEvent e) {
-        if (!(e.getEntity() instanceof LivingEntity victimEntity)) return;
+        if (e.isCancelled() || !(e.getEntity() instanceof LivingEntity victimEntity)) return;
         Player victim = victimEntity instanceof Player player ? player : null;
         Player attacker = resolvePlayerAttacker(e.getDamager());
         if (victim != null && attacker != null && getConfig().getBoolean("settings.trust.enabled", true)
@@ -321,13 +322,27 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 && trusted(attacker.getUniqueId(), victim.getUniqueId())) { e.setCancelled(true); return; }
         if (victim != null) {
             PlayerData victimData = profile(victim.getUniqueId());
+            if (attacker != null && !attacker.equals(victim) && !shieldProcessing.contains(victim.getUniqueId())) {
+                if (victimData.voltageHitStacks > 0) {
+                    victimData.voltageHitStacks = 0;
+                    updateVoidAttributes(victim);
+                    spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 16, .35, .45, .35, .05);
+                }
+                PlayerData attackingData = profile(attacker.getUniqueId());
+                if (attackingData.anomaly.equals("VOLTAGE") && attackingData.stage >= 1) {
+                    int cap = Math.max(1, getConfig().getInt("voltage.combo-speed-max-stacks", 5));
+                    attackingData.voltageHitStacks = Math.min(cap, attackingData.voltageHitStacks + 1);
+                    updateVoidAttributes(attacker);
+                    spawnParticle(Particle.ELECTRIC_SPARK, attacker.getLocation().add(0, 1, 0), 8, .25, .35, .25, .03);
+                }
+            }
             if (victimData.anomaly.equals("VOLTAGE") && victimData.stage >= 2
                     && System.currentTimeMillis() >= victimData.shieldReadyAt
                     && !shieldProcessing.contains(victim.getUniqueId())) {
                 victimData.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
                 double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("voltage.arc-shield-reduction", .5)));
                 e.setDamage(e.getDamage() * (1.0 - reduction));
-                double shock = Math.max(0, getConfig().getDouble("voltage.arc-shield-shock-damage", 1.5));
+                double shock = Math.max(0, getConfig().getDouble("voltage.arc-shield-shock-damage", 2.0));
                 spawnParticle(Particle.ELECTRIC_SPARK, victim.getLocation().add(0, 1, 0), 28, .55, .6, .55, .08);
                 playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
                 if (attacker != null && shock > 0 && !attacker.equals(victim)) {
@@ -339,19 +354,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
         if (attacker == null) return;
         PlayerData attackerData = profile(attacker.getUniqueId());
-        if (attackerData.anomaly.equals("VOLTAGE") && attackerData.staticCharged) {
-            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("voltage.static-charge-bonus-damage", 2.0)));
-            attackerData.staticCharged = false; attackerData.chargeStartedAt = System.currentTimeMillis();
-            spawnParticle(Particle.ELECTRIC_SPARK, victimEntity.getLocation(), 20, .35, .5, .35, .06);
-        }
         if (attackerData.anomaly.equals("VOID") && attackerData.stage >= 3
                 && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("void.dark-matter-chance", .12)))) {
-            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("void.dark-matter-bonus-damage", 2.0)));
+            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("void.dark-matter-bonus-damage", 2.5)));
             spawnParticle(Particle.REVERSE_PORTAL, victimEntity.getLocation(), 18, .35, .5, .35, .04);
         }
         if (abilityDamageCasters.contains(attacker.getUniqueId()) && attackerData.anomaly.equals("VOLTAGE") && attackerData.stage >= 3
                 && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("voltage.overload-chance", .15)))) {
-            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("voltage.overload-bonus-damage", 2.0)));
+            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("voltage.overload-bonus-damage", 2.5)));
             spawnParticle(Particle.ELECTRIC_SPARK, victimEntity.getLocation(), 30, .5, .6, .5, .08);
         }
     }
@@ -708,7 +718,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-collapse" -> {
                 String path = "settings.abilities.void.void-collapse";
                 if (!ready(p, d, a, getConfig().getInt(path + ".cooldown", 8))) return;
-                double damageAmount = getConfig().getDouble(path + ".damage", 4.0);
+                double damageAmount = getConfig().getDouble(path + ".damage", 5.0);
                 double knockback = getConfig().getDouble(path + ".knockback", 0.9);
                 org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
                         p.getEyeLocation(), p.getEyeLocation().getDirection(), 40.0, 0.65,
@@ -979,15 +989,15 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             }
             case "flash-dash", "thunder-dash" -> {String path="settings.abilities.voltage."+a; int cd=getConfig().getInt(path+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
                 double distance = 10.0;
-                double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?2:4);
+                double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?3:5);
                 performDash(p,distance,hitDamage,a.equals("thunder-dash"));}
             case "thunderstorm" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.thunderstorm.cooldown",25)))return;
                 Location center=p.getTargetBlockExact(24)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(24).getLocation();
-                int count=getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes",5);double r=getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius",6),dmg=getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage",3);
+                int count=getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes",5);double r=getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius",6),dmg=getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage",4);
                 for(int i=0;i<count;i++){Location at=center.clone().add((Math.random()-.5)*r*2,0,(Math.random()-.5)*r*2);p.getWorld().strikeLightningEffect(at);spawnParticle(Particle.ELECTRIC_SPARK,at,35,.5,1,.5,.1);}
                 for(Entity entity:center.getWorld().getNearbyEntities(center,r,r,r))if(entity instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);playSound(center,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,1,1);}
             case "godstrike" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.godstrike.cooldown",90)))return;
-                double radius=10.0,dmg=getConfig().getDouble("settings.abilities.voltage.godstrike.damage",6);
+                double radius=10.0,dmg=getConfig().getDouble("settings.abilities.voltage.godstrike.damage",7);
                 List<Player> marked=targets(p,radius);
                 for(Player t:marked){
                     Location strikeAt=t.getLocation();
