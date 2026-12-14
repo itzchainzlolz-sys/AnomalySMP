@@ -632,7 +632,7 @@ final class Fx {
         blend(strand, 1, 0, 0, 0, AIR_WHITE, AIR_SKY, 1.3f);
     }
 
-    void tempestImpact(final Location center, final double radius) {
+    void tempestImpact(final Player owner, final Location center, final double radius) {
         if (!ok(center)) return;
         puff(Particle.CLOUD, center, 80, radius / 2.2, 0.6, radius / 2.2, 0.09);
         puff(Particle.SWEEP_ATTACK, center, 12, radius / 2.2, 0.4, radius / 2.2, 0);
@@ -645,11 +645,16 @@ final class Fx {
         sound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.45f, 1.5f);
         if (!particlesOn() || !plugin.isEnabled()) return;
         // Second, slower shockwave plus a rising column of wind.
-        start(new BukkitRunnable() {
+        start(owner, new BukkitRunnable() {
             int t = 0;
 
             @Override
             public void run() {
+                if (owner == null || !owner.isOnline() || owner.isDead()
+                        || !owner.getWorld().equals(center.getWorld())) {
+                    cancel();
+                    return;
+                }
                 t++;
                 // The primary shockwave is already running; keep the rising wind to two particles per tick.
                 double a = t * 0.8;
