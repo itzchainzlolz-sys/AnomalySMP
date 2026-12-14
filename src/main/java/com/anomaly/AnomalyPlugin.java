@@ -24,7 +24,6 @@ import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
-import io.papermc.paper.event.player.PlayerArmSwingEvent;
 import io.papermc.paper.event.player.PlayerItemFrameChangeEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryPickupItemEvent;
@@ -122,7 +121,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         anomalyCommand.setTabCompleter(this);
         getServer().getPluginManager().registerEvents(this, this);
         registerRecipes();
-        long saveInterval = Math.max(20L, getConfig().getLong("settings.save-interval-seconds", 60L) * 20L);
+        long saveIntervalSeconds = Math.max(1L, Math.min(86_400L,
+                getConfig().getLong("settings.save-interval-seconds", 60L)));
+        long saveInterval = saveIntervalSeconds * 20L;
         getServer().getScheduler().runTaskTimer(this, this::saveAll, saveInterval, saveInterval);
         getServer().getScheduler().runTaskTimer(this, this::tickPassives, 20L, 20L);
         getServer().getScheduler().runTaskTimer(this, this::tickAbilityCooldownHud, 1L, 5L);
@@ -303,7 +304,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         NamespacedKey voltageKey = new NamespacedKey(this, "voltage_combo_speed");
         speed.getModifiers().stream().filter(m -> voltageKey.equals(m.getKey())).toList().forEach(speed::removeModifier);
         if (d.anomaly.equals("VOLTAGE") && d.stage >= 1 && d.voltageHitStacks > 0) {
-            double perStack = Math.max(0, getConfig().getDouble("voltage.combo-speed-per-hit", .006));
+            double perStack = Math.max(0, getConfig().getDouble("voltage.combo-speed-per-hit", .02));
             int maxStacks = Math.max(1, getConfig().getInt("voltage.combo-speed-max-stacks", 5));
             double bonus = Math.min(.10, perStack * Math.min(d.voltageHitStacks, maxStacks));
             if (bonus > 0) speed.addModifier(new AttributeModifier(voltageKey, bonus, AttributeModifier.Operation.ADD_NUMBER));
@@ -893,15 +894,6 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             event.setCancelled(true);
             activateInput(player, "right");
         }
-    }
-
-    @EventHandler(priority=EventPriority.HIGHEST)
-    public void onAbilityArmSwing(PlayerArmSwingEvent event) {
-        if(event.getHand()!=EquipmentSlot.HAND) return;
-        Player player=event.getPlayer();
-        if(!isHoldingMatchingAnomaly(player,EquipmentSlot.HAND)) return;
-        event.setCancelled(true);
-        activateInput(player,"left");
     }
 
     @EventHandler(priority=EventPriority.HIGHEST)
@@ -2009,7 +2001,29 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "rollall"->{int count=0;for(Player t:Bukkit.getOnlinePlayers())if(profile(t.getUniqueId()).anomaly.isBlank()){startRollAnimation(t);count++;}tell(sender,"&aStarted Anomaly rolls for "+count+" eligible online players.");}
             case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int stage=Integer.parseInt(args[2]);if(stage<1||stage>3){tell(sender,"&cStage must be 1, 2, or 3.");return true;}evolve(t,stage);saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
             case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}if(sub.equals("upgrader")&&(args.length<3||!Set.of("2","3").contains(args[2]))){tell(sender,"&cUsage: /anomaly upgrader <player> <2|3>");return true;}if(sub.equals("giveitem")&&args.length<3){tell(sender,"&cUsage: /anomaly giveitem <player> <item>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";if(!Set.of("REROLL","UPGRADER_2","UPGRADER_3","FRAGMENT","CRYSTAL","CORE").contains(kind)){tell(sender,"&cItem must be FRAGMENT, CRYSTAL, CORE, REROLL, or an upgrader.");return true;}Map<Integer,org.bukkit.inventory.ItemStack> leftovers=t.getInventory().addItem(customItem(kind));leftovers.values().forEach(item->t.getWorld().dropItemNaturally(t.getLocation(),item));tell(sender,"&aItem given.");}
-            case "reset"->{if(args.length<2){tell(sender,"&cUsage: /anomaly reset <player>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}data.remove(t.getUniqueId());org.bukkit.scheduler.BukkitTask task=rollTasks.remove(t.getUniqueId());if(task!=null)task.cancel();rollingPlayers.remove(t.getUniqueId());updateVoidAttributes(t);saveAll();tell(sender,"&aAnomaly progression reset for "+t.getName()+". Inventory and unrelated player data were not changed.");}
+            case "reset" -> {
+                if (args.length < 2) { tell(sender, "&cUsage: /anomaly reset <player>"); return true; }
+                Player target = online(args[1]);
+                if (target == null) { tell(sender, "&cPlayer must be online."); return true; }
+                UUID id = target.getUniqueId();
+                cancelPlayerAbilityTasks(id);
+                org.bukkit.scheduler.BukkitTask roll = rollTasks.remove(id);
+                if (roll != null) roll.cancel();
+                rollingPlayers.remove(id);
+                data.remove(id);
+                airDoubleJumpCooldowns.remove(id);
+                abilityDebounceNanos.remove(id);
+                anomalyDeathSlots.remove(id);
+                anomalyCursorOrigins.remove(id);
+                stoneguardUntil.remove(id);
+                reversalStored.remove(id);
+                rimebrandCasters.entrySet().removeIf(entry -> entry.getValue().equals(id));
+                rimebrandStacks.keySet().removeIf(victim -> !rimebrandCasters.containsKey(victim));
+                updateVoidAttributes(target);
+                refreshAirFlight(target);
+                saveAll();
+                tell(sender, "&aAnomaly progression reset for " + target.getName() + ". Inventory and unrelated player data were not changed.");
+            }
             case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long now=System.currentTimeMillis();long seconds=Math.max(0,Math.min((Long.MAX_VALUE-now)/1000L,Long.parseLong(args[2])));long end=now+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-collapse","void-step","void-domain","void-burst","void-burst-plus","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike","air-dash","gale-burst","tempest-slam")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
             case "ability"->{if(args.length<4){tell(sender,"&cUsage: /anomaly ability <player> <slot 1-3> <ability>");return true;}Player target=online(args[1]);if(target==null){tell(sender,"&cPlayer must be online.");return true;}int slot;try{slot=Integer.parseInt(args[2]);}catch(NumberFormatException ex){tell(sender,"&cSlot must be 1, 2, or 3.");return true;}if(slot<1||slot>3){tell(sender,"&cSlot must be 1, 2, or 3.");return true;}PlayerData td=profile(target.getUniqueId());if(slot==3&&td.stage<3){tell(sender,"&cSlot 3 is only available at Stage 3.");return true;}String chosen=args[3].toLowerCase(Locale.ROOT).replace('_','-');if(td.anomaly.isBlank()||!abilityAllowed(td.anomaly,chosen)){tell(sender,"&cThat ability does not belong to the target's Anomaly.");return true;}if(requiredStage(chosen)>td.stage){tell(sender,"&cThat ability requires Stage "+requiredStage(chosen)+".");return true;}td.abilitySlots.put(slot,chosen);saveAll();tell(sender,"&aSet "+target.getName()+" slot "+slot+" to "+chosen+". Slot 1=main-hand left, 2=main-hand right, 3=offhand right.");}
             case "reload"->{reloadConfig();getConfig().options().copyDefaults(true);saveConfig();registerRecipes();tell(sender,"&aConfiguration reloaded with missing values restored to defaults.");for(Player online:Bukkit.getOnlinePlayers()){updateVoidAttributes(online);refreshAirFlight(online);}}
