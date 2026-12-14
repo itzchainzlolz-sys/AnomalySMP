@@ -1859,9 +1859,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 String path = "settings.abilities.air.gale-burst";
                 if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 18))) return;
                 Location center = player.getLocation().add(0, 1, 0);
-                double radius = getConfig().getDouble(path + ".radius", 6.0);
-                double damageAmount = getConfig().getDouble(path + ".damage", 18.0);
-                double push = finiteOr(getConfig().getDouble(path + ".knockback", 1.15), 1.15);
+                double radius = Math.max(1.0, Math.min(32.0, finiteOr(getConfig().getDouble(path + ".radius", 6.0), 6.0)));
+                double damageAmount = finiteOr(getConfig().getDouble(path + ".damage", 18.0), 18.0);
+                double push = Math.max(0.0, Math.min(4.0, finiteOr(getConfig().getDouble(path + ".knockback", 1.15), 1.15)));
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, damageAmount);
                     Vector away = target.getLocation().toVector().subtract(player.getLocation().toVector());
@@ -1887,7 +1887,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (launched) {
             player.setVelocity(new Vector(0, -1.8, 0));
         } else {
-            player.setVelocity(new Vector(0, Math.max(0.65, finiteOr(getConfig().getDouble(path + ".launch-height", 2.65), 2.65)), 0));
+            player.setVelocity(new Vector(0, Math.max(0.65, Math.min(3.5, finiteOr(getConfig().getDouble(path + ".launch-height", 2.65), 2.65))), 0));
         }
         new org.bukkit.scheduler.BukkitRunnable() {
             int ticks = 0;
@@ -1916,9 +1916,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             private void impact() {
                 Location center = player.getLocation().clone();
                 center.setY(Math.floor(center.getY()) + 0.25);
-                double radius = getConfig().getDouble(path + ".radius", 5.0);
-                double damageAmount = getConfig().getDouble(path + ".damage", 30.0);
-                double knockback = finiteOr(getConfig().getDouble(path + ".knockback", 1.25), 1.25);
+                double radius = Math.max(1.0, Math.min(32.0, finiteOr(getConfig().getDouble(path + ".radius", 5.0), 5.0)));
+                double damageAmount = finiteOr(getConfig().getDouble(path + ".damage", 30.0), 30.0);
+                double knockback = Math.max(0.0, Math.min(4.0, finiteOr(getConfig().getDouble(path + ".knockback", 1.25), 1.25)));
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, damageAmount);
                     Vector away = target.getLocation().toVector().subtract(center.toVector());
