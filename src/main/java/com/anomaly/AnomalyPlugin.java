@@ -943,7 +943,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         // Void Step follows the direction the player is facing horizontally; looking up/down
         // must never change the destination height.
         Vector direction = start.getDirection().setY(0);
-        if (direction.lengthSquared() < 0.0001) return null;
+        // Looking almost straight up/down still uses the player's facing yaw.
+        if (direction.lengthSquared() < 0.0001) {
+            double yaw = Math.toRadians(start.getYaw());
+            direction = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
+        }
         direction.normalize();
 
         // Try the farthest clear point first, then shorten the teleport if obstructed.
@@ -967,12 +971,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void performDash(Player player, double distance, double hitDamage, boolean overcharged) {
         // Dash along the full direction the player is looking; no block target is required.
         Location start = player.getLocation();
-        Vector direction = start.getDirection();
+        // Follow the camera direction directly; no block/entity target is required.
+        Vector direction = player.getEyeLocation().getDirection().normalize();
         if (direction.lengthSquared() < 0.0001) {
             double yaw = Math.toRadians(start.getYaw());
             direction = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
-        } else {
-            direction.normalize();
         }
         World world = player.getWorld();
         Set<UUID> hit = new HashSet<>();
@@ -1062,7 +1065,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void performAirDash(Player player) {
         Location start = player.getLocation();
-        Vector direction = start.getDirection().normalize();
+        // Air Dash follows the camera direction and works while looking into open air.
+        Vector direction = player.getEyeLocation().getDirection().normalize();
         World world = player.getWorld();
         double speed = Math.max(0.5, getConfig().getDouble("settings.abilities.air.air-dash.speed", 1.55));
         int duration = Math.max(1, getConfig().getInt("settings.abilities.air.air-dash.ticks", 6));
@@ -1152,11 +1156,12 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                             cancel();
                             return;
                         }
-                        List<Player> targets = center.getWorld().getNearbyEntities(p.getLocation(), radius, radius, radius).stream()
-                                .filter(entity -> entity instanceof Player)
-                                .map(entity -> (Player) entity)
+                        Location casterLocation = p.getLocation();
+                        double radiusSquared = radius * radius;
+                        List<Player> targets = center.getWorld().getPlayers().stream()
                                 .filter(target -> !target.equals(p) && target.isOnline()
-                                        && !trusted(p.getUniqueId(), target.getUniqueId()))
+                                        && !trusted(p.getUniqueId(), target.getUniqueId())
+                                        && target.getLocation().distanceSquared(casterLocation) <= radiusSquared)
                                 .toList();
                         List<Player> notYetHit = targets.stream()
                                 .filter(target -> !alreadyHit.contains(target.getUniqueId()))
