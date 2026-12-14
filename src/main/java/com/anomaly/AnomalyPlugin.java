@@ -1396,21 +1396,41 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 int requiredShots = Math.max(1, Math.min(3, d.stage));
                 double range = getConfig().getDouble(path + ".range", 24);
                 double damageAmount = getConfig().getDouble(path + ".damage", d.stage >= 2 ? 30.0 : 24.0);
+                Location origin = p.getEyeLocation().clone();
+                Vector look = origin.getDirection().normalize();
+                Player target = null;
+                double nearestAlongRay = Double.MAX_VALUE;
                 org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
-                        p.getEyeLocation(), p.getEyeLocation().getDirection().normalize(), range, 1.35,
-                        entity -> entity instanceof Player target && !target.equals(p)
-                                && !trusted(p.getUniqueId(), target.getUniqueId()));
-                if (ray == null || !(ray.getHitEntity() instanceof Player target)) {
+                        origin, look, range, 1.8,
+                        entity -> entity instanceof Player candidate && !candidate.equals(p)
+                                && candidate.isOnline() && !trusted(p.getUniqueId(), candidate.getUniqueId()));
+                if (ray != null && ray.getHitEntity() instanceof Player candidate) target = candidate;
+                if (target == null) {
+                    for (Player candidate : p.getWorld().getPlayers()) {
+                        if (candidate.equals(p) || !candidate.isOnline()
+                                || trusted(p.getUniqueId(), candidate.getUniqueId())) continue;
+                        Vector toTarget = candidate.getBoundingBox().getCenter().toVector().subtract(origin.toVector());
+                        double along = toTarget.dot(look);
+                        if (along <= 0 || along > range || along >= nearestAlongRay) continue;
+                        double distanceFromRay = toTarget.subtract(look.clone().multiply(along)).length();
+                        if (distanceFromRay <= 1.8) {
+                            target = candidate;
+                            nearestAlongRay = along;
+                        }
+                    }
+                }
+                if (target == null) {
                     d.lightningShotsUsed = 0;
-                    tell(p, "&cAim at an enemy player within " + (int) range + " blocks to use Lightning Strike.");
+                    tell(p, "&cAim directly at an enemy player within " + (int) range + " blocks to use Lightning Strike.");
                     return;
                 }
-                Location hit = target.getLocation().clone().add(0, 1.0, 0);
-                Location origin = p.getEyeLocation().clone();
+                Location hit = target.getBoundingBox().getCenter().toLocation(target.getWorld());
                 drawCustomLightning(origin, hit);
-                // Damage is applied directly to the exact player hit by the aim ray.
                 target.setFireTicks(0);
                 damage(p, target, damageAmount);
+                spawnParticle(Particle.FLASH, hit, 1);
+                spawnParticle(Particle.ELECTRIC_SPARK, hit, 55, .4, .6, .4, .12);
+                playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 1.0f, 1.1f);
                 playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.0f);
                 d.lightningShotsUsed++;
                 if (d.lightningShotsUsed >= requiredShots) {
@@ -1526,7 +1546,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(args.length==0){tell(sender,"&d/anomaly roll, trust <player>, abilities, progress, give, setstage, upgrader, rerolltoken, cooldown, reset, trader, reload");return true;}
         String sub=args[0].toLowerCase(Locale.ROOT);
         if(sub.equals("trust")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;trustCommand(p,args);return true;}
-        if(sub.equals("abilities")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;PlayerData d=profile(p.getUniqueId());tell(p,"&dAnomaly: &f"+d.anomaly+" &7| Stage "+d.stage+" | Kills "+d.kills+" | Deaths "+d.deaths);tell(p,"&dShift + Left Click: &f"+Objects.toString(abilityForInput(d,"left"),"Locked"));tell(p,"&dShift + Right Click: &f"+Objects.toString(abilityForInput(d,"right"),"Locked"));tell(p,"&dRight-click while holding your Anomaly: &f"+Objects.toString(abilityForInput(d,"offhand"),"Locked"));if(d.anomaly.equals("VOID")){tell(p,"&8VOID: Void Collapse is retained at every stage; Stage 2 adds Void Step; Stage 3 adds Void Domain.");}if(d.anomaly.equals("AIR")){tell(p,"&bAIR: Air Dash is retained at every stage; Stage 2 adds Gale Burst; Stage 3 adds Tempest Slam.");}if(d.anomaly.equals("VOLTAGE")){tell(p,"&eVOLTAGE: Lightning Strike is retained at every stage; Stage 2 adds Flash Dash; Stage 3 adds Thunder Dash and Godstrike.");}return true;}
+        if(sub.equals("abilities")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;PlayerData d=profile(p.getUniqueId());tell(p,"&dAnomaly: &f"+d.anomaly+" &7| Stage "+d.stage+" | Kills "+d.kills+" | Deaths "+d.deaths);tell(p,"&dLeft Click: &f"+Objects.toString(abilityForInput(d,"left"),"Locked"));tell(p,"&dRight Click: &f"+Objects.toString(abilityForInput(d,"right"),"Locked"));tell(p,"&dRight-click while holding your Anomaly: &f"+Objects.toString(abilityForInput(d,"offhand"),"Locked"));if(d.anomaly.equals("VOID")){tell(p,"&8VOID: Void Collapse is retained at every stage; Stage 2 adds Void Step; Stage 3 adds Void Domain.");}if(d.anomaly.equals("AIR")){tell(p,"&bAIR: Air Dash is retained at every stage; Stage 2 adds Gale Burst; Stage 3 adds Tempest Slam.");}if(d.anomaly.equals("VOLTAGE")){tell(p,"&eVOLTAGE: Lightning Strike is retained at every stage; Stage 2 adds Flash Dash; Stage 3 adds Thunder Dash and Godstrike.");}return true;}
         if(sub.equals("progress")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;PlayerData d=profile(p.getUniqueId());if(d.anomaly.isBlank()){tell(p,"&cYou do not have an Anomaly yet.");return true;}int stage2=Math.max(1,getConfig().getInt("settings.kills-stage-2",5));int stage3=Math.max(stage2,getConfig().getInt("settings.kills-stage-3",10));int deathLimit=Math.max(1,getConfig().getInt("settings.deaths-to-regress",5));tell(p,"&5&lAnomaly Progress");tell(p,"&dAnomaly: &f"+d.anomaly+" &7| &dStage: &f"+d.stage);if(d.stage>=3){tell(p,"&aStage 3 reached! &7You have unlocked the final stage.");}else{int target=d.stage==1?stage2:stage3;int next=d.stage+1;int remaining=Math.max(0,target-d.kills);tell(p,"&dNext Stage: &fStage "+next);tell(p,"&dKills: &f"+d.kills+"/"+target+" &7("+remaining+" more needed)");}if(d.stage>1){int deathsLeft=Math.max(0,deathLimit-d.deaths);tell(p,"&cDeaths until stage regression: &f"+deathsLeft+" &7("+d.deaths+"/"+deathLimit+")");}else{tell(p,"&cDeaths: &f"+d.deaths+"/"+deathLimit+" &7(Stage 1 cannot regress lower)");}return true;}
         if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;startRollAnimation(p);return true;}
         if(!admin(sender))return true;
