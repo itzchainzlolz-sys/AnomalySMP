@@ -171,7 +171,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void prunePlayerAbilityTasks() {
         playerAbilityTasks.entrySet().removeIf(entry -> {
-            entry.getValue().removeIf(org.bukkit.scheduler.BukkitTask::isCancelled);
+            entry.getValue().removeIf(task -> task.isCancelled()
+                    || (!Bukkit.getScheduler().isQueued(task.getTaskId()) && !Bukkit.getScheduler().isCurrentlyRunning(task.getTaskId())));
             return entry.getValue().isEmpty();
         });
     }
@@ -1082,12 +1083,17 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (!abilityAllowed(d.anomaly, a)) { tell(p, "&cThat ability does not belong to your Anomaly."); return; }
         int required = requiredStage(a);
         if (d.stage < required) { tell(p, "&cThat ability requires Stage " + required + "."); return; }
+        Set<Integer> before=new HashSet<>();
+        for(org.bukkit.scheduler.BukkitTask task:Bukkit.getScheduler().getPendingTasks()) if(task.getOwner().equals(this)) before.add(task.getTaskId());
         if (d.anomaly.equals("VOID")) castVoid(p, a, d);
         else if (d.anomaly.equals("VOLTAGE")) castVoltage(p, a, d);
         else if (d.anomaly.equals("AIR")) castAir(p, a, d);
         else if (d.anomaly.equals("PYRO")) castPyro(p, a, d);
         else if (Set.of("FROST","EARTH","NATURE","LIGHT").contains(d.anomaly)) castNewAnomaly(p,a,d);
         else tell(p, "&cUnknown Anomaly.");
+        for(org.bukkit.scheduler.BukkitTask task:Bukkit.getScheduler().getPendingTasks()) {
+            if(task.getOwner().equals(this)&&!before.contains(task.getTaskId())) trackPlayerAbilityTask(p,task);
+        }
     }
 
     private boolean ready(Player p, PlayerData d, String key, int seconds) {
