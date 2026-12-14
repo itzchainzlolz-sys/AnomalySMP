@@ -1006,13 +1006,17 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double dmg = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 7.0));
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.voltage.godstrike.cooldown", 90))) return;
                 Location center = p.getLocation();
-                double radiusSquared = radius * radius;
+                // Godstrike is a ground-radius attack: vertical height must not shrink its
+                // horizontal reach. Snapshot the full world player list before applying damage.
                 List<Player> marked = new ArrayList<>();
                 for (Player target : center.getWorld().getPlayers()) {
                     if (target.equals(p) || !target.isOnline() || target.isDead()
                             || target.getGameMode() == GameMode.SPECTATOR
                             || trusted(p.getUniqueId(), target.getUniqueId())) continue;
-                    if (target.getLocation().distanceSquared(center) <= radiusSquared) marked.add(target);
+                    Location targetLocation = target.getLocation();
+                    double dx = targetLocation.getX() - center.getX();
+                    double dz = targetLocation.getZ() - center.getZ();
+                    if ((dx * dx) + (dz * dz) <= radius * radius) marked.add(target);
                 }
                 for (Player target : marked) {
                     Location strikeAt = target.getLocation().clone();
