@@ -1597,8 +1597,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 fx.strikeImpact(hit, radius);
                 hit.getWorld().strikeLightningEffect(hit);
                 for (Player target : targetsAt(p, hit, radius)) {
-                    // 50 raw damage leaves at least one heart through full Prot IV diamond armor.
-                    damage(p, target, Math.max(configuredDamage, 50.0));
+                    // Keep the hit above one heart against a full Protection IV diamond set.
+                    damage(p, target, Math.max(configuredDamage, 18.0));
                 }
                 playSound(hit, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.05f);
                 tell(p, "&bLightning Strike &7— &f" + shotsLeft + "/" + maxShots + " shots remaining.");
