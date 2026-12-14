@@ -1,5 +1,5 @@
 settings:
-  available-anomalies: [VOID, VOLTAGE, AIR]
+  available-anomalies: [VOID, VOLTAGE, AIR, PYRO]
   kills-stage-2: 5
   kills-stage-3: 10
   deaths-to-regress: 5
@@ -20,6 +20,10 @@ settings:
       air-dash: { cooldown: 8, speed: 1.55, ticks: 6 }
       gale-burst: { cooldown: 18, radius: 6.0, damage: 18.0, knockback: 1.15 }
       tempest-slam: { cooldown: 35, launch-height: 2.65, radius: 5.0, damage: 30.0, knockback: 1.25 }
+    pyro:
+      flame-burst: { cooldown: 8, range: 28.0, damage: 12.0, fire-ticks: 60 }
+      magma-eruption: { cooldown: 18, range: 24.0, radius: 5.0, damage: 18.0, fire-ticks: 80 }
+      meteor-crash: { cooldown: 40, range: 32.0, radius: 6.0, damage: 28.0, knockback: 1.0, fire-ticks: 100 }
     voltage:
       lightning-strike: { cooldown: 10, range: 24.0, radius: 3.5, damage: 24.0 }
       lightning-strike-plus: { cooldown: 10, range: 28.0, radius: 5.0, damage: 30.0 }
@@ -36,6 +40,10 @@ settings:
     stage-2-landing-burst-radius: 4.0
     stage-2-landing-burst-knockback: 0.85
     stage-3-knockback-resistance: 0.20
+  pyro:
+    stage-2-damage-multiplier: 1.20
+    burning-touch-chance: 0.25
+    burning-touch-seconds: 3
   voltage:
     combo-speed-per-hit: 0.02
     combo-speed-max-stacks: 5
