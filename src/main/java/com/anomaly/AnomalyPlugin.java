@@ -1253,9 +1253,26 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private double finiteOr(double value, double fallback) {
         return Double.isFinite(value) ? value : fallback;
     }
+
+    private boolean isFiniteVector(Vector vector) {
+        return vector != null && Double.isFinite(vector.getX()) && Double.isFinite(vector.getY())
+                && Double.isFinite(vector.getZ()) && Double.isFinite(vector.lengthSquared());
+    }
+
+    private Vector safeLookDirection(Player player) {
+        Vector direction = player.getEyeLocation().getDirection();
+        if (!isFiniteVector(direction) || direction.lengthSquared() < 1.0E-8) {
+            double yaw = Math.toRadians(player.getLocation().getYaw());
+            direction = new Vector(-Math.sin(yaw), 0.0, Math.cos(yaw));
+        }
+        return direction.normalize();
+    }
     private void castNewAnomaly(Player p,String a,PlayerData d){
         String path="settings.abilities."+d.anomaly.toLowerCase(Locale.ROOT)+"."+a; if(!ready(p,d,a,getConfig().getInt(path+".cooldown",20)))return;
-        Location c=p.getTargetBlockExact(28)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(28).getLocation().add(.5,1,.5);
+        Block aimedBlock = p.getTargetBlockExact(28);
+        Location c = aimedBlock == null
+                ? p.getLocation().clone().add(safeLookDirection(p).multiply(8.0))
+                : aimedBlock.getLocation().add(0.5, 1.0, 0.5);
         switch(a){
         case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){refundCooldown(d,a);return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);tell(p,"&bRimebrand marked!");}
         case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){refundCooldown(d,a);return;}UUID id=t.getUniqueId();int count=getConfig().getInt(path+".crystals",5);Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
@@ -1587,12 +1604,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         // Dash along the full direction the player is looking; no block target is required.
         Location start = player.getLocation();
         // Follow the camera direction directly; no block/entity target is required.
-        Vector direction = player.getEyeLocation().getDirection();
-        if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getY()) || !Double.isFinite(direction.getZ())
-                || !Double.isFinite(direction.lengthSquared()) || direction.lengthSquared() < 0.0001) {
-            double yaw = Math.toRadians(start.getYaw());
-            direction = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
-        }
+        Vector direction = safeLookDirection(player);
         World world = player.getWorld();
         Set<UUID> hit = new HashSet<>();
         final Vector dashDirection = direction.clone();
@@ -1711,7 +1723,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
                 } else {
                     org.bukkit.block.Block block = player.getTargetBlockExact((int) range);
-                    end = block == null ? start.clone().add(start.getDirection().multiply(range)) : block.getLocation().add(0.5, 0.5, 0.5);
+                    end = block == null ? start.clone().add(safeLookDirection(player).multiply(range)) : block.getLocation().add(0.5, 0.5, 0.5);
                 }
                 fx.pyroFlameBurst(start, end);
                 playSound(end, Sound.ITEM_FIRECHARGE_USE, 1.0f, 0.8f);
@@ -1722,7 +1734,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 18))) return;
                 double range = Math.max(4.0, getConfig().getDouble(path + ".range", 24.0));
                 org.bukkit.block.Block block = player.getTargetBlockExact((int) range);
-                Location center = block == null ? player.getLocation().add(player.getLocation().getDirection().multiply(range)) : block.getLocation().add(0.5, 0.0, 0.5);
+                Location center = block == null ? player.getLocation().clone().add(safeLookDirection(player).multiply(range)) : block.getLocation().add(0.5, 0.0, 0.5);
                 double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 5.0));
                 double amount = getConfig().getDouble(path + ".damage", 18.0);
                 int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 80));
@@ -1740,7 +1752,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (!ready(player, data, ability, getConfig().getInt(path + ".cooldown", 40))) return;
                 double range = Math.max(4.0, getConfig().getDouble(path + ".range", 32.0));
                 org.bukkit.block.Block block = player.getTargetBlockExact((int) range);
-                Location center = block == null ? player.getLocation().add(player.getLocation().getDirection().multiply(range)) : block.getLocation().add(0.5, 0.0, 0.5);
+                Location center = block == null ? player.getLocation().clone().add(safeLookDirection(player).multiply(range)) : block.getLocation().add(0.5, 0.0, 0.5);
                 double radius = Math.max(1.0, getConfig().getDouble(path + ".radius", 6.0));
                 double amount = getConfig().getDouble(path + ".damage", 28.0);
                 double knockback = Math.max(0.0, finiteOr(getConfig().getDouble(path + ".knockback", 1.0), 1.0));
@@ -1949,7 +1961,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                         ? aimedPlayer.getLocation().clone().add(0.0, 0.15, 0.0)
                         : aimedBlock != null
                             ? aimedBlock.getLocation().add(0.5, 1.0, 0.5)
-                            : p.getEyeLocation().clone().add(p.getEyeLocation().getDirection().multiply(range));
+                            : p.getEyeLocation().clone().add(safeLookDirection(p).multiply(range));
                 if (hit.getWorld() == null || !hit.getWorld().equals(p.getWorld())) {
                     tell(p, "&cYour lightning strike has no valid target.");
                     return;
