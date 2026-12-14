@@ -41,7 +41,7 @@ Hold the Anomaly item that matches your assigned Anomaly. Its identity is verifi
 
 **Minecraft offhand limitation:** Minecraft may not send the offhand interaction event when the main-hand interaction with an interactable block (such as a chest, door, or button) takes priority. If that happens, slot 3 will not activate from that click. Use a right-click in the air or on a non-interactable surface instead.
 
-Anomaly items are protected from normal drops, container transfers, crafting grids, item-frame placement/removal, hopper pickup/movement, dispenser movement, and inventory swapping out of the offhand. They are restored to their previous inventory slot after death and respawn. Moving the item from the main hand into the offhand is permitted.
+Anomaly items are protected from normal drops, container transfers, crafting grids, item-frame and armor-stand placement/removal, hopper pickup/movement, dispenser movement, and inventory swapping out of the offhand. They are restored to their previous inventory slot after death and respawn. Moving the item from the main hand into the offhand is permitted.
 
 ## Player commands
 
