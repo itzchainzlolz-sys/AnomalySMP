@@ -87,6 +87,7 @@ settings:
     stage-3-cores: 6
   effects:
     particles-enabled: true
+    particle-density: 1.0
     sounds-enabled: true
 messages:
   prefix: '&5&lANOMALY &8» '
