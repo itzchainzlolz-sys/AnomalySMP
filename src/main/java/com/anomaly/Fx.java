@@ -642,7 +642,7 @@ final class Fx {
             @Override
             public void run() {
                 t++;
-                if (t == 3) shockwave(center, radius * 0.8, 6, AIR_TEAL, AIR_WHITE, null);
+                if (t == 3) shockwave(center, radius * 0.8, 4, AIR_TEAL, AIR_WHITE, null);
                 for (int strand = 0; strand < 2; strand++) {
                     double a = t * 0.8 + strand * Math.PI;
                     Location at = center.clone().add(Math.cos(a) * 1.0, t * 0.35, Math.sin(a) * 1.0);
