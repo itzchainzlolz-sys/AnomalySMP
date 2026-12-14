@@ -33,6 +33,10 @@ final class Fx {
     static final Color VOLT_BLUE = Color.fromRGB(70, 170, 255);
     static final Color VOLT_WHITE = Color.fromRGB(235, 248, 255);
     static final Color VOLT_YELLOW = Color.fromRGB(255, 232, 90);
+    // Pyro palette
+    static final Color PYRO_GOLD = Color.fromRGB(255, 205, 65);
+    static final Color PYRO_ORANGE = Color.fromRGB(255, 105, 15);
+    static final Color PYRO_RED = Color.fromRGB(150, 25, 8);
     // Misc
     static final Color GOLD = Color.fromRGB(255, 215, 90);
     static final Color STORM_GREY = Color.fromRGB(70, 72, 92);
@@ -731,4 +735,99 @@ final class Fx {
             }
         }, 1L);
     }
+
+    // ------------------------------------------------------------------
+    // Pyro
+    // ------------------------------------------------------------------
+
+    void pyroFlameBurst(Location from, Location to) {
+        if (!ok(from) || !ok(to) || !from.getWorld().equals(to.getWorld())) return;
+        Vector span = to.toVector().subtract(from.toVector());
+        double length = Math.min(40.0, span.length());
+        if (length < 0.1) return;
+        Vector direction = span.clone().normalize();
+        for (double d = 0.0; d <= length; d += 0.35) {
+            Location point = from.clone().add(direction.clone().multiply(d));
+            puff(Particle.FLAME, point, 5, 0.10, 0.10, 0.10, 0.015);
+            if (((int) (d * 10)) % 3 == 0) {
+                blend(point, 2, 0.08, 0.08, 0.08, PYRO_GOLD, PYRO_RED, 1.25f);
+                puff(Particle.SMOKE, point, 1, 0.06, 0.06, 0.06, 0.01);
+            }
+        }
+        puff(Particle.FLAME, to, 35, 0.45, 0.55, 0.45, 0.08);
+        puff(Particle.LAVA, to, 12, 0.35, 0.35, 0.35, 0.02);
+        sphere(to, 0.9, 32, PYRO_GOLD, PYRO_RED, 1.25f);
+        sound(to, Sound.ITEM_FIRECHARGE_USE, 0.8f, 0.8f);
+    }
+
+    void pyroMagmaEruption(final Location center, final double radius) {
+        if (!ok(center)) return;
+        Location ground = center.clone().add(0, 0.15, 0);
+        ring(ground, radius, 48, 0.0, 0.0, PYRO_GOLD, PYRO_RED, 1.5f);
+        puff(Particle.LAVA, ground, 35, radius * 0.45, 0.15, radius * 0.45, 0.02);
+        puff(Particle.SMOKE, ground, 30, radius * 0.4, 0.2, radius * 0.4, 0.025);
+        sound(center, Sound.BLOCK_LAVA_POP, 1.0f, 0.65f);
+        if (!particlesOn() || !plugin.isEnabled()) return;
+        final Location origin = center.clone();
+        start(new BukkitRunnable() {
+            int tick = 0;
+            @Override public void run() {
+                tick++;
+                for (int column = 0; column < 7; column++) {
+                    double angle = (Math.PI * 2.0 * column / 7.0) + tick * 0.12;
+                    double distance = column == 0 ? 0.0 : radius * (0.35 + 0.08 * (column % 3));
+                    Location base = origin.clone().add(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
+                    double height = Math.max(0.2, (4.2 - tick * 0.35) * (column == 0 ? 1.0 : 0.72));
+                    Location top = base.clone().add(0, height, 0);
+                    puff(Particle.FLAME, top, 8, 0.22, 0.28, 0.22, 0.04);
+                    puff(Particle.LAVA, top, 3, 0.16, 0.2, 0.16, 0.015);
+                    blend(top, 4, 0.22, 0.25, 0.22, PYRO_GOLD, PYRO_RED, 1.4f);
+                    puff(Particle.SMOKE, base.clone().add(0, height * 0.55, 0), 3, 0.18, 0.2, 0.18, 0.015);
+                }
+                if (tick == 3) shockwave(origin, radius, 7, PYRO_GOLD, PYRO_RED, Particle.FLAME);
+                if (tick >= 9) cancel();
+            }
+        }, 1L);
+    }
+
+    void pyroMeteorCrash(final Location center, final double radius) {
+        if (!ok(center)) return;
+        Location core = center.clone().add(0, 0.3, 0);
+        puff(Particle.EXPLOSION_EMITTER, core, 1, 0, 0, 0, 0);
+        puff(Particle.FLAME, core, 110, radius * 0.45, 0.7, radius * 0.45, 0.09);
+        puff(Particle.LAVA, core, 45, radius * 0.38, 0.45, radius * 0.38, 0.04);
+        puff(Particle.SMOKE, core, 75, radius * 0.42, 0.65, radius * 0.42, 0.035);
+        ring(center, radius, 64, 0.0, 0.0, PYRO_GOLD, PYRO_RED, 1.8f);
+        shockwave(center, radius * 1.35, 8, PYRO_GOLD, PYRO_RED, Particle.FLAME);
+        sound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 0.65f);
+        sound(center, Sound.BLOCK_LAVA_POP, 0.9f, 0.55f);
+        if (!particlesOn() || !plugin.isEnabled()) return;
+        final Location origin = center.clone();
+        start(new BukkitRunnable() {
+            int tick = 0;
+            @Override public void run() {
+                tick++;
+                double currentRadius = radius * (1.0 + tick * 0.08);
+                for (int i = 0; i < 4; i++) {
+                    double angle = tick * 0.55 + i * Math.PI / 2.0;
+                    Location ember = origin.clone().add(Math.cos(angle) * currentRadius, 0.5 + tick * 0.28,
+                            Math.sin(angle) * currentRadius);
+                    blend(ember, 3, 0.12, 0.18, 0.12, PYRO_GOLD, PYRO_RED, 1.35f);
+                    puff(Particle.FLAME, ember, 2, 0.12, 0.16, 0.12, 0.025);
+                }
+                if (tick % 3 == 0) puff(Particle.SMOKE, origin.clone().add(0, tick * 0.18, 0),
+                        8, radius * 0.3, 0.15, radius * 0.3, 0.01);
+                if (tick >= 10) cancel();
+            }
+        }, 1L);
+    }
+
+    void pyroIgnite(Location body) {
+        if (!ok(body)) return;
+        sphere(body, 0.8, 24, PYRO_GOLD, PYRO_RED, 1.15f);
+        puff(Particle.FLAME, body, 18, 0.28, 0.45, 0.28, 0.035);
+        puff(Particle.SMOKE, body, 5, 0.18, 0.3, 0.18, 0.01);
+        sound(body, Sound.ITEM_FIRECHARGE_USE, 0.45f, 1.35f);
+    }
+
 }
