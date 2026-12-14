@@ -1618,14 +1618,24 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         event.blockList().removeIf(block -> voidDomainProtectedBlocks.contains(domainBlockKey(block)));
     }
 
+    private boolean isHazardousMovementBlock(Material material) {
+        return switch (material) {
+            case LAVA, FIRE, SOUL_FIRE, CACTUS, MAGMA_BLOCK, POWDER_SNOW,
+                    SWEET_BERRY_BUSH, WITHER_ROSE, CAMPFIRE, SOUL_CAMPFIRE -> true;
+            default -> false;
+        };
+    }
+
     private boolean isSafePlayerSpace(World world, Location feet) {
         if (world == null || feet == null || feet.getWorld() == null || !world.equals(feet.getWorld())) return false;
         double[][] offsets = {{0,0},{0.30,0},{-0.30,0},{0,0.30},{0,-0.30}};
         for (double[] offset : offsets) {
-            for (double y : new double[]{0.0, 1.0}) {
+            for (double y : new double[]{0.0, 1.0, 1.8}) {
                 Location sample = feet.clone().add(offset[0], y, offset[1]);
                 if (!world.isChunkLoaded(sample.getBlockX() >> 4, sample.getBlockZ() >> 4)
-                        || !world.getWorldBorder().isInside(sample) || !sample.getBlock().isPassable()) return false;
+                        || !world.getWorldBorder().isInside(sample)
+                        || !sample.getBlock().isPassable()
+                        || isHazardousMovementBlock(sample.getBlock().getType())) return false;
             }
         }
         return true;
