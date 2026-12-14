@@ -731,7 +731,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "void-step" -> {
                 int cooldown = getConfig().getInt("settings.abilities.void.void-step.cooldown", 12);
                 if (!ready(p, d, a, cooldown)) return;
-                double distance = Math.min(10.0, Math.max(1.0, getConfig().getDouble("settings.abilities.void.void-step.distance", 10.0)));
+                double distance = 10.0;
                 Location destination = safeDestination(p, distance);
                 if (destination == null) { tell(p, "&cNo safe landing spot."); d.abilityCooldowns.remove(a); return; }
                 Location old = p.getLocation();
@@ -898,21 +898,24 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         event.blockList().removeIf(block -> voidDomainProtectedBlocks.contains(domainBlockKey(block)));
     }
 
-    private Location safeDestination(Player p,double distance) {
+    private Location safeDestination(Player p, double distance) {
         Location start = p.getLocation();
         Vector direction = start.getDirection().normalize();
         if (direction.lengthSquared() < 0.0001) return null;
-        for (double travelled = distance; travelled >= 1.0; travelled -= 0.5) {
-            Location at = start.clone().add(direction.clone().multiply(travelled));
-            Material feet = at.getBlock().getType();
-            Material head = at.clone().add(0, 1, 0).getBlock().getType();
-            boolean safe = at.getBlock().isPassable() && at.clone().add(0, 1, 0).getBlock().isPassable()
-                    && feet != Material.LAVA && feet != Material.FIRE && feet != Material.SOUL_FIRE
-                    && feet != Material.CACTUS && feet != Material.MAGMA_BLOCK && feet != Material.POWDER_SNOW
-                    && head != Material.LAVA && head != Material.FIRE && head != Material.SOUL_FIRE;
-            if (start.getWorld().getWorldBorder().isInside(at) && safe) return at;
-        }
-        return null;
+
+        // Always target the exact point 10 blocks along the player's full look direction.
+        Location destination = start.clone().add(direction.multiply(10.0));
+        destination.setYaw(start.getYaw());
+        destination.setPitch(start.getPitch());
+
+        Material feet = destination.getBlock().getType();
+        Material head = destination.clone().add(0, 1, 0).getBlock().getType();
+        boolean safe = destination.getBlock().isPassable()
+                && destination.clone().add(0, 1, 0).getBlock().isPassable()
+                && feet != Material.LAVA && feet != Material.FIRE && feet != Material.SOUL_FIRE
+                && feet != Material.CACTUS && feet != Material.MAGMA_BLOCK && feet != Material.POWDER_SNOW
+                && head != Material.LAVA && head != Material.FIRE && head != Material.SOUL_FIRE;
+        return start.getWorld().getWorldBorder().isInside(destination) && safe ? destination : null;
     }
 
     private void performDash(Player player, double distance, double hitDamage, boolean overcharged) {
@@ -975,7 +978,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
             }
             case "flash-dash", "thunder-dash" -> {String path="settings.abilities.voltage."+a; int cd=getConfig().getInt(path+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
-                double distance=getConfig().getDouble(path+".distance",a.equals("flash-dash")?7:11);
+                double distance = 10.0;
                 double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?2:4);
                 performDash(p,distance,hitDamage,a.equals("thunder-dash"));}
             case "thunderstorm" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.thunderstorm.cooldown",25)))return;
