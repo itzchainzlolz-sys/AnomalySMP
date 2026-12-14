@@ -78,6 +78,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private File dataFile;
     private File trustFile;
     private File traderFile;
+    private File voidDomainFile;
     private Location traderLocation;
     private UUID traderUuid;
     private boolean traderShouldSpawn = false;
@@ -86,6 +87,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private NamespacedKey traderKey;
     private NamespacedKey stage2RecipeKey;
     private NamespacedKey stage3RecipeKey;
+
+    private record DomainRecoveryBlock(World world, int x, int y, int z, org.bukkit.block.data.BlockData data) {}
 
     private static final class TraderHolder implements InventoryHolder {
         private Inventory inventory;
@@ -113,6 +116,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         dataFile = new File(getDataFolder(), "players.yml");
         trustFile = new File(getDataFolder(), "trust.yml");
         traderFile = new File(getDataFolder(), "trader.yml");
+        voidDomainFile = new File(getDataFolder(), "void-domain-recovery.yml");
+        restorePersistedVoidDomain();
         loadData();
         loadTrusts();
         var anomalyCommand=getCommand("anomaly");
@@ -1437,7 +1442,6 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             }
         }
 
-        voidDomainActive = true;
         voidDomainSealed = false;
         voidDomainWorld = world;
         voidDomainMinX = minX; voidDomainMaxX = maxX;
@@ -1451,12 +1455,28 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     boolean boundary = x == minX || x == maxX || z == minZ || z == maxZ || y == minY || y == maxY;
                     if (!boundary) continue;
                     org.bukkit.block.Block block = world.getBlockAt(x, y, z);
+                    BlockState original = block.getState();
+                    if (original instanceof org.bukkit.block.TileState) {
+                        tell(caster, "&cVoid Domain cannot replace containers or tile-entity blocks.");
+                        voidDomainOriginalBlocks.clear();
+                        voidDomainProtectedBlocks.clear();
+                        voidDomainWorld = null;
+                        return false;
+                    }
                     String key = domainBlockKey(block);
-                    voidDomainOriginalBlocks.put(key, block.getState());
+                    voidDomainOriginalBlocks.put(key, original);
                     voidDomainProtectedBlocks.add(key);
                 }
             }
         }
+        if (!writeVoidDomainRecovery()) {
+            tell(caster, "&cVoid Domain could not save its block recovery data; no blocks were changed.");
+            voidDomainOriginalBlocks.clear();
+            voidDomainProtectedBlocks.clear();
+            voidDomainWorld = null;
+            return false;
+        }
+        voidDomainActive = true;
 
         tell(caster, "&dVoid Domain forming! Escape before the roof closes!");
         playSound(origin, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1.0f, 0.55f);
@@ -1533,6 +1553,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
         voidDomainOriginalBlocks.clear();
         voidDomainProtectedBlocks.clear();
+        if (voidDomainFile != null && voidDomainFile.exists() && !voidDomainFile.delete())
+            getLogger().warning("Could not delete the Void Domain recovery file after restoring blocks.");
         boolean wasActive = voidDomainActive;
         voidDomainActive = false;
         voidDomainSealed = false;
@@ -2062,23 +2084,81 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             ConfigurationSection slots=y.getConfigurationSection(path+"ability-slots");if(slots!=null)for(String slot:slots.getKeys(false))try{int n=Integer.parseInt(slot);String ability=slots.getString(slot);if(n>=1&&n<=3&&ability!=null&&abilityAllowed(d.anomaly,ability))d.abilitySlots.put(n,ability);}catch(NumberFormatException ignored){}
             data.put(id,d);}catch(IllegalArgumentException ignored){}
     }
-    private void writeYamlAtomically(File target, YamlConfiguration yaml, java.util.logging.Logger logger, String label) {
-        File folder=target.getParentFile();
-        File temporary=null;
+    private boolean writeYamlAtomically(File target, YamlConfiguration yaml, java.util.logging.Logger logger, String label) {
+        File folder = target.getParentFile();
+        File temporary = null;
         try {
-            if(folder!=null) java.nio.file.Files.createDirectories(folder.toPath());
-            temporary=File.createTempFile(target.getName(), ".tmp", folder);
-            java.nio.file.Files.writeString(temporary.toPath(),yaml.saveToString(),java.nio.charset.StandardCharsets.UTF_8);
+            if (folder != null) java.nio.file.Files.createDirectories(folder.toPath());
+            temporary = File.createTempFile(target.getName(), ".tmp", folder);
+            java.nio.file.Files.writeString(temporary.toPath(), yaml.saveToString(), java.nio.charset.StandardCharsets.UTF_8);
             try {
-                java.nio.file.Files.move(temporary.toPath(),target.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } catch(java.nio.file.AtomicMoveNotSupportedException unsupported) {
-                java.nio.file.Files.move(temporary.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                java.nio.file.Files.move(temporary.toPath(), target.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                java.nio.file.Files.move(temporary.toPath(), target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
-        } catch(IOException ex) {
-            logger.severe("Could not save "+label+": "+ex.getMessage());
+            return true;
+        } catch (IOException ex) {
+            logger.severe("Could not save " + label + ": " + ex.getMessage());
+            return false;
         } finally {
-            if(temporary!=null&&temporary.exists()&&!temporary.delete()) logger.warning("Could not remove temporary "+label+" file "+temporary.getName());
+            if (temporary != null && temporary.exists() && !temporary.delete())
+                logger.warning("Could not remove temporary " + label + " file " + temporary.getName());
         }
+    }
+
+    private boolean writeVoidDomainRecovery() {
+        if (voidDomainFile == null || voidDomainOriginalBlocks.isEmpty()) return false;
+        YamlConfiguration snapshot = new YamlConfiguration();
+        int index = 0;
+        for (BlockState state : voidDomainOriginalBlocks.values()) {
+            Block block = state.getBlock();
+            String path = "blocks." + index++;
+            snapshot.set(path + ".world", block.getWorld().getUID().toString());
+            snapshot.set(path + ".x", block.getX());
+            snapshot.set(path + ".y", block.getY());
+            snapshot.set(path + ".z", block.getZ());
+            snapshot.set(path + ".data", state.getBlockData().getAsString());
+        }
+        return writeYamlAtomically(voidDomainFile, snapshot, getLogger(), "Void Domain recovery data");
+    }
+
+    private void restorePersistedVoidDomain() {
+        if (voidDomainFile == null || !voidDomainFile.isFile()) return;
+        YamlConfiguration recovery = YamlConfiguration.loadConfiguration(voidDomainFile);
+        ConfigurationSection blocks = recovery.getConfigurationSection("blocks");
+        if (blocks == null || blocks.getKeys(false).isEmpty()) {
+            getLogger().severe("Void Domain recovery file is empty or malformed; leaving it in place for manual recovery.");
+            return;
+        }
+        List<DomainRecoveryBlock> restore = new ArrayList<>();
+        try {
+            for (String key : blocks.getKeys(false)) {
+                String worldText = blocks.getString(key + ".world");
+                String dataText = blocks.getString(key + ".data");
+                if (worldText == null || dataText == null || dataText.isBlank())
+                    throw new IllegalArgumentException("Missing world or block data for entry " + key);
+                World world = Bukkit.getWorld(UUID.fromString(worldText));
+                if (world == null) throw new IllegalStateException("World " + worldText + " is not loaded.");
+                int x = blocks.getInt(key + ".x");
+                int y = blocks.getInt(key + ".y");
+                int z = blocks.getInt(key + ".z");
+                restore.add(new DomainRecoveryBlock(world, x, y, z, Bukkit.createBlockData(dataText)));
+            }
+        } catch (RuntimeException ex) {
+            getLogger().severe("Could not read Void Domain recovery data; no blocks were changed: " + ex.getMessage());
+            return;
+        }
+        for (DomainRecoveryBlock block : restore) {
+            if (!block.world().isChunkLoaded(block.x() >> 4, block.z() >> 4))
+                block.world().getChunkAt(block.x() >> 4, block.z() >> 4);
+        }
+        for (DomainRecoveryBlock block : restore)
+            block.world().getBlockAt(block.x(), block.y(), block.z()).setBlockData(block.data(), false);
+        if (!voidDomainFile.delete())
+            getLogger().warning("Void Domain blocks were restored, but the recovery file could not be deleted.");
+        else getLogger().info("Recovered and restored " + restore.size() + " Void Domain blocks from the previous session.");
     }
 
     private void saveAll() {
