@@ -500,7 +500,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onAnomalyHandSwap(PlayerSwapHandItemsEvent event) {
-        if(isAnomalyItem(event.getOffHandItem())) event.setCancelled(true);
+        // getMainHandItem() is the item moving from the offhand into the main hand.
+        // Block taking an Anomaly out of the offhand, but allow F to move it into the offhand.
+        if (isAnomalyItem(event.getMainHandItem())) event.setCancelled(true);
     }
 
     @EventHandler(priority=EventPriority.HIGHEST)
@@ -533,7 +535,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Player p=e.getPlayer();
         Bukkit.getScheduler().runTask(this, () -> {
             String anomaly=profile(p.getUniqueId()).anomaly;
-            if(anomaly.isBlank()) return;
+            if(anomaly.isBlank()) { anomalyDeathSlots.remove(p.getUniqueId()); return; }
             int slot=anomalyDeathSlots.getOrDefault(p.getUniqueId(),-1);
             for(int i=0;i<36;i++) if(isAnomalyItem(p.getInventory().getItem(i))) p.getInventory().setItem(i,null);
             if(isAnomalyItem(p.getInventory().getItemInOffHand())) p.getInventory().setItemInOffHand(null);
@@ -610,6 +612,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private boolean trusted(UUID a, UUID b) { return getConfig().getBoolean("settings.trust.enabled", true) && trusts.getOrDefault(a, Set.of()).contains(b) && trusts.getOrDefault(b, Set.of()).contains(a); }
+
+    private void refundCooldown(PlayerData data, String ability) {
+        data.abilityCooldowns.remove(ability);
+        saveAll();
+    }
     @EventHandler public void onDamage(EntityDamageByEntityEvent e) {
         if (e.isCancelled() || !(e.getEntity() instanceof LivingEntity victimEntity)) return;
         Player victim = victimEntity instanceof Player player ? player : null;
@@ -791,26 +798,30 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     @EventHandler(priority=EventPriority.HIGHEST)
-    public void onAbilityInteract(PlayerInteractEvent e) {
-        Player p=e.getPlayer();
-        boolean left=e.getAction()==org.bukkit.event.block.Action.LEFT_CLICK_AIR||e.getAction()==org.bukkit.event.block.Action.LEFT_CLICK_BLOCK;
-        boolean right=e.getAction()==org.bukkit.event.block.Action.RIGHT_CLICK_AIR||e.getAction()==org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK;
-        if(!left&&!right) return;
-        if(left && e.getHand()!=EquipmentSlot.OFF_HAND && isHoldingMatchingAnomaly(p,EquipmentSlot.HAND)) {
-            e.setCancelled(true);
-            activateInput(p,"left");
+    public void onAbilityInteract(PlayerInteractEvent event) {
+        Player player = event.getPlayer();
+        boolean left = event.getAction() == org.bukkit.event.block.Action.LEFT_CLICK_AIR
+                || event.getAction() == org.bukkit.event.block.Action.LEFT_CLICK_BLOCK;
+        boolean right = event.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_AIR
+                || event.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK;
+        if (!left && !right) return;
+        if (event.getHand() == EquipmentSlot.OFF_HAND) {
+            if (right && profile(player.getUniqueId()).stage >= 3
+                    && isHoldingMatchingAnomaly(player, EquipmentSlot.OFF_HAND)) {
+                event.setCancelled(true);
+                activateInput(player, "offhand");
+            }
             return;
         }
-        if(e.getHand()==EquipmentSlot.HAND && right) {
-            if(!isHoldingMatchingAnomaly(p,EquipmentSlot.HAND)) return;
-            e.setCancelled(true);
-            activateInput(p,"right");
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        if (left && isHoldingMatchingAnomaly(player, EquipmentSlot.HAND)) {
+            event.setCancelled(true);
+            activateInput(player, "left");
             return;
         }
-        if(e.getHand()==EquipmentSlot.OFF_HAND && right && isHoldingMatchingAnomaly(p,EquipmentSlot.OFF_HAND)
-                && profile(p.getUniqueId()).stage>=3) {
-            e.setCancelled(true);
-            activateInput(p,"offhand");
+        if (right && isHoldingMatchingAnomaly(player, EquipmentSlot.HAND)) {
+            event.setCancelled(true);
+            activateInput(player, "right");
         }
     }
 
@@ -825,11 +836,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onAbilityEntityAttack(io.papermc.paper.event.player.PrePlayerAttackEntityEvent event) {
-        if(isHoldingMatchingAnomaly(event.getPlayer(),EquipmentSlot.HAND)) event.setCancelled(true);
+        Player player = event.getPlayer();
+        if (!isHoldingMatchingAnomaly(player, EquipmentSlot.HAND)) return;
+        event.setCancelled(true);
+        if (event.willAttack()) activateInput(player, "left");
     }
 
     @EventHandler public void onInteract(PlayerInteractEvent e) {
-        if (e.getHand() != EquipmentSlot.HAND || e.getItem() == null) return;
+        if (e.getHand() != EquipmentSlot.HAND || e.getItem() == null || !e.getItem().hasItemMeta()) return;
         String kind = e.getItem().getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
         if (kind == null) return;
         e.setCancelled(true);
@@ -1131,28 +1145,38 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
     private List<Player> targets(Player p, double radius) { return targetsAt(p, p.getLocation(), radius); }
     private List<Player> targetsAt(Player caster, Location center, double radius) {
+        if (caster == null || center == null || center.getWorld() == null || !Double.isFinite(radius) || radius <= 0.0) return List.of();
         double squared = radius * radius;
         return center.getWorld().getNearbyEntities(center, radius, radius, radius).stream()
                 .filter(Player.class::isInstance).map(Player.class::cast)
-                .filter(t -> !t.equals(caster) && t.getGameMode() != GameMode.CREATIVE && t.getGameMode() != GameMode.SPECTATOR
-                        && t.getWorld().equals(center.getWorld()) && t.getLocation().distanceSquared(center) <= squared
-                        && !trusted(caster.getUniqueId(), t.getUniqueId())).toList();
+                .filter(target -> canAbilityTarget(caster, target) && target.getWorld().equals(center.getWorld())
+                        && target.getLocation().distanceSquared(center) <= squared).toList();
     }
     private void damage(Player caster, Player target, double amount) {
-        if (target.isOnline() && target.getGameMode() != GameMode.CREATIVE && target.getGameMode() != GameMode.SPECTATOR
-                && !trusted(caster.getUniqueId(), target.getUniqueId())) {
+        if (canAbilityTarget(caster, target) && Double.isFinite(amount) && amount > 0.0) {
             abilityDamageCasters.add(caster.getUniqueId());
             try { target.damage(amount, caster); } finally { abilityDamageCasters.remove(caster.getUniqueId()); }
         }
     }
 
-    private Player rayTarget(Player p,double range){var h=p.getWorld().rayTraceEntities(p.getEyeLocation(),p.getEyeLocation().getDirection(),range,.65,e->e instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()));return h!=null&&h.getHitEntity() instanceof Player t?t:null;}
+    private boolean canAbilityTarget(Player caster, Player target) {
+        return caster != null && target != null && caster.isOnline() && target.isOnline() && !target.isDead()
+                && !target.equals(caster) && target.getGameMode() != GameMode.CREATIVE
+                && target.getGameMode() != GameMode.SPECTATOR && target.getWorld().equals(caster.getWorld())
+                && !trusted(caster.getUniqueId(), target.getUniqueId());
+    }
+
+    private Player rayTarget(Player player, double range) {
+        var hit = player.getWorld().rayTraceEntities(player.getEyeLocation(), player.getEyeLocation().getDirection(),
+                range, 0.65, entity -> entity instanceof Player target && canAbilityTarget(player, target));
+        return hit != null && hit.getHitEntity() instanceof Player target ? target : null;
+    }
     private void castNewAnomaly(Player p,String a,PlayerData d){
         String path="settings.abilities."+d.anomaly.toLowerCase(Locale.ROOT)+"."+a; if(!ready(p,d,a,getConfig().getInt(path+".cooldown",20)))return;
         Location c=p.getTargetBlockExact(28)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(28).getLocation().add(.5,1,.5);
         switch(a){
-        case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){d.abilityCooldowns.remove(a);saveAll();return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);tell(p,"&bRimebrand marked!");}
-        case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){d.abilityCooldowns.remove(a);return;}UUID id=t.getUniqueId();int count=getConfig().getInt(path+".crystals",5);Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
+        case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){refundCooldown(d,a);return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);tell(p,"&bRimebrand marked!");}
+        case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){refundCooldown(d,a);return;}UUID id=t.getUniqueId();int count=getConfig().getInt(path+".crystals",5);Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
         case "glacial-cataclysm"->{double r=getConfig().getDouble(path+".radius",6);fx.glacialWarning(c,r);for(int i=0;i<7;i++){final int n=i;Bukkit.getScheduler().runTaskLater(this,()->{Location q=c.clone().add(Math.cos(n*6.28/7)*r*.65,0,Math.sin(n*6.28/7)*r*.65);fx.glacialImpact(q);for(Player t:targetsAt(p,q,2))damage(p,t,getConfig().getDouble(path+".damage",12));},10+n*3);}}
         case "stoneguard"->{int dur=getConfig().getInt(path+".duration",8);stoneguardUntil.put(p.getUniqueId(),System.currentTimeMillis()+dur*1000L);fx.stoneguard(p.getLocation());}
         case "faultline"->{Vector v=p.getLocation().getDirection().setY(0); if (v.lengthSquared() < 1.0E-8) { double yaw=Math.toRadians(p.getLocation().getYaw()); v=new Vector(-Math.sin(yaw),0,Math.cos(yaw)); } v.normalize(); Set<UUID> hit=new HashSet<>();for(int i=1;i<=getConfig().getInt(path+".range",16);i++){Location q=p.getLocation().clone().add(v.clone().multiply(i));if(!q.getBlock().isPassable())break;fx.faultline(q);for(Player t:targetsAt(p,q,1))if(hit.add(t.getUniqueId()))damage(p,t,getConfig().getDouble(path+".damage",10));}}
@@ -1174,11 +1198,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double knockback = getConfig().getDouble(path + ".knockback", 0.9);
                 org.bukkit.util.RayTraceResult ray = p.getWorld().rayTraceEntities(
                         p.getEyeLocation(), p.getEyeLocation().getDirection(), 40.0, 0.65,
-                        entity -> entity instanceof Player target && !target.equals(p)
-                                && !trusted(p.getUniqueId(), target.getUniqueId()));
+                        entity -> entity instanceof Player target && canAbilityTarget(p, target));
                 if (ray == null || !(ray.getHitEntity() instanceof Player target)) {
                     tell(p, "&cLook directly at a player within 40 blocks to use Void Collapse.");
-                    d.abilityCooldowns.remove(a);
+                    refundCooldown(d, a);
                     return;
                 }
                 Location center = target.getLocation().add(0, 1, 0);
@@ -1195,14 +1218,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location destination = safeDestination(p, 10.0);
                 if (destination == null) {
                     tell(p, "&cNo clear teleport spot within 10 blocks.");
-                    d.abilityCooldowns.remove(a);
+                    refundCooldown(d, a);
                     return;
                 }
                 Location old = p.getLocation().clone();
                 fx.voidStepOut(old);
                 if (!p.teleport(destination)) {
                     tell(p, "&cVoid Step was blocked.");
-                    d.abilityCooldowns.remove(a);
+                    refundCooldown(d, a);
                     return;
                 }
                 fx.voidStepIn(destination);
@@ -1212,7 +1235,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             }
             case "void-domain" -> {
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.void.void-domain.cooldown", 90))) return;
-                if (voidDomainActive) { d.abilityCooldowns.remove(a); saveAll(); tell(p, "&cA Void Domain is already active."); return; }
+                if (voidDomainActive) { refundCooldown(d, a); tell(p, "&cA Void Domain is already active."); return; }
                 createVoidDomain(p);
             }
             default -> tell(p, "&cUnknown Void ability.");
@@ -1372,36 +1395,39 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         event.blockList().removeIf(block -> voidDomainProtectedBlocks.contains(domainBlockKey(block)));
     }
 
-    private Location safeDestination(Player p, double distance) {
-        Location start = p.getLocation();
+    private boolean isSafePlayerSpace(World world, Location feet) {
+        if (world == null || feet == null || feet.getWorld() == null || !world.equals(feet.getWorld())) return false;
+        double[][] offsets = {{0,0},{0.30,0},{-0.30,0},{0,0.30},{0,-0.30}};
+        for (double[] offset : offsets) {
+            for (double y : new double[]{0.0, 1.0}) {
+                Location sample = feet.clone().add(offset[0], y, offset[1]);
+                if (!world.isChunkLoaded(sample.getBlockX() >> 4, sample.getBlockZ() >> 4)
+                        || !world.getWorldBorder().isInside(sample) || !sample.getBlock().isPassable()) return false;
+            }
+        }
+        return true;
+    }
+
+    private Location safeDestination(Player player, double distance) {
+        Location start = player.getLocation();
         Vector direction = start.getDirection().setY(0);
-        if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getZ()) || direction.lengthSquared() < 0.0001) {
+        if (!Double.isFinite(direction.getX()) || !Double.isFinite(direction.getZ()) || direction.lengthSquared() < 1.0E-8) {
             double yaw = Math.toRadians(start.getYaw());
             direction = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
         }
-        if(direction.lengthSquared()<1.0E-8) return null;
+        if (!Double.isFinite(direction.lengthSquared()) || direction.lengthSquared() < 1.0E-8) return null;
         direction.normalize();
-
-        // Try the farthest clear point first, then shorten the teleport if obstructed.
         for (double travelled = Math.max(1.0, distance); travelled >= 1.0; travelled -= 0.5) {
             Location destination = start.clone().add(direction.clone().multiply(travelled));
             destination.setYaw(start.getYaw());
             destination.setPitch(start.getPitch());
-
-            if (!start.getWorld().isChunkLoaded(destination.getBlockX() >> 4, destination.getBlockZ() >> 4)) continue;
+            if (!isSafePlayerSpace(start.getWorld(), destination)) continue;
             Material feet = destination.getBlock().getType();
             Material head = destination.clone().add(0, 1, 0).getBlock().getType();
-            boolean safe = destination.getBlock().isPassable()
-                    && destination.clone().add(0, 1, 0).getBlock().isPassable()
-                    && feet != Material.LAVA && feet != Material.FIRE && feet != Material.SOUL_FIRE
+            boolean safeMaterial = feet != Material.LAVA && feet != Material.FIRE && feet != Material.SOUL_FIRE
                     && feet != Material.CACTUS && feet != Material.MAGMA_BLOCK && feet != Material.POWDER_SNOW
                     && head != Material.LAVA && head != Material.FIRE && head != Material.SOUL_FIRE;
-            if (start.getWorld().getWorldBorder().isInside(destination) && safe
-                    && destination.clone().add(0.0, 0.9, 0.0).getBlock().isPassable()
-                    && destination.clone().add(0.3,0,0).getBlock().isPassable()
-                    && destination.clone().add(-0.3,0,0).getBlock().isPassable()
-                    && destination.clone().add(0,0,0.3).getBlock().isPassable()
-                    && destination.clone().add(0,0,-0.3).getBlock().isPassable()) return destination;
+            if (safeMaterial) return destination;
         }
         return null;
     }
@@ -1430,14 +1456,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location current = player.getLocation();
                 Location ahead = current.clone().add(dashDirection.clone().multiply(1.15));
                 Location aheadHead = ahead.clone().add(0, 1, 0);
-                if (!world.isChunkLoaded(ahead.getBlockX() >> 4,ahead.getBlockZ() >> 4)
-                        || !world.getWorldBorder().isInside(ahead)
-                        || !ahead.getBlock().isPassable()
-                        || !aheadHead.getBlock().isPassable()
-                        || !ahead.clone().add(0.3,0,0).getBlock().isPassable()
-                        || !ahead.clone().add(-0.3,0,0).getBlock().isPassable()
-                        || !ahead.clone().add(0,0,0.3).getBlock().isPassable()
-                        || !ahead.clone().add(0,0,-0.3).getBlock().isPassable()) {
+                if (!isSafePlayerSpace(world, ahead)) {
                     Vector velocity = player.getVelocity();
                     player.setVelocity(new Vector(0, velocity.getY(), 0));
                     cancel();
@@ -1525,7 +1544,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 int fireTicks = Math.max(0, getConfig().getInt(path + ".fire-ticks", 60));
                 Location start = player.getEyeLocation();
                 org.bukkit.util.RayTraceResult hit = player.getWorld().rayTraceEntities(start, start.getDirection(), range, 0.65,
-                        entity -> entity instanceof Player target && !target.equals(player) && !trusted(player.getUniqueId(), target.getUniqueId()));
+                        entity -> entity instanceof Player target && canAbilityTarget(player, target));
                 Location end;
                 if (hit != null && hit.getHitEntity() instanceof Player target) {
                     end = target.getLocation().add(0, 1, 0);
@@ -1686,14 +1705,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
                 Location current = player.getLocation();
                 Location ahead = current.clone().add(direction.clone().multiply(1.0));
-                if (!world.isChunkLoaded(ahead.getBlockX() >> 4,ahead.getBlockZ() >> 4)
-                        || !world.getWorldBorder().isInside(ahead)
-                        || !ahead.getBlock().isPassable()
-                        || !ahead.clone().add(0, 1, 0).getBlock().isPassable()
-                        || !ahead.clone().add(0.3, 0, 0).getBlock().isPassable()
-                        || !ahead.clone().add(-0.3, 0, 0).getBlock().isPassable()
-                        || !ahead.clone().add(0, 0, 0.3).getBlock().isPassable()
-                        || !ahead.clone().add(0, 0, -0.3).getBlock().isPassable()) {
+                if (!isSafePlayerSpace(world, ahead)) {
                     Vector velocity = player.getVelocity();
                     player.setVelocity(new Vector(0, velocity.getY(), 0));
                     cancel();
@@ -1797,7 +1809,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 int count=getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes",5);double r=getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius",6),dmg=getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage",14);
                 fx.thunderstormCloud(center,r);
                 for(int i=0;i<count;i++){Location at=center.clone().add((Math.random()-.5)*r*2,0,(Math.random()-.5)*r*2);p.getWorld().strikeLightningEffect(at);fx.strikeImpact(at,2.5);}
-                for(Entity entity:center.getWorld().getNearbyEntities(center,r,r,r))if(entity instanceof Player t&&!t.equals(p)&&!trusted(p.getUniqueId(),t.getUniqueId()))damage(p,t,dmg);playSound(center,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,1,1);}
+                for (Player target : targetsAt(p, center, r)) damage(p, target, dmg);
+                playSound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, 1);}
             case "godstrike" -> {
                 double radius = Math.max(1.0, getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0));
                 int strikes = Math.max(1, Math.min(100, getConfig().getInt("settings.abilities.voltage.godstrike.strikes", 30)));
@@ -1818,8 +1831,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                         Location casterLocation = p.getLocation();
                         double radiusSquared = radius * radius;
                         List<Player> targets = center.getWorld().getPlayers().stream()
-                                .filter(target -> !target.equals(p) && target.isOnline()
-                                        && !trusted(p.getUniqueId(), target.getUniqueId())
+                                .filter(target -> canAbilityTarget(p, target)
                                         && target.getLocation().distanceSquared(casterLocation) <= radiusSquared)
                                 .toList();
                         Location strikeAt;
