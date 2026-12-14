@@ -1787,7 +1787,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
             } else if (args.length == 3) {
                 switch (sub) {
-                    case "give" -> suggestions.addAll(List.of("VOID", "VOLTAGE", "AIR"));
+                    case "give" -> suggestions.addAll(List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT"));
                     case "upgrader" -> suggestions.addAll(List.of("2", "3"));
                     case "giveitem" -> suggestions.addAll(List.of("FRAGMENT", "CRYSTAL", "CORE", "REROLL", "UPGRADER_2", "UPGRADER_3"));
                     case "trust" -> Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName()));
