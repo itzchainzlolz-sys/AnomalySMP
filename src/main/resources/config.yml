@@ -24,7 +24,7 @@ settings:
       thunder-dash: { cooldown: 22, distance: 11.0, damage: 5.0 }
       godstrike: { cooldown: 90, radius: 10.0, damage: 7.0 }
   voltage:
-    combo-speed-per-hit: 0.006
+    combo-speed-per-hit: 0.02
     combo-speed-max-stacks: 5
     arc-shield-cooldown-seconds: 18
     arc-shield-reduction: 0.5
