@@ -32,7 +32,7 @@ Hold the Anomaly item that matches your assigned Anomaly. Its identity is verifi
 | 3 | Offhand | Right Click (air or block) | Stage 3 only |
 
 - Put the Anomaly item in your offhand with the F-key hand swap or by clicking the offhand inventory slot.
-- One click triggers one cast. A short two-tick debounce prevents swing and interaction events from casting twice.
+- One click triggers one cast. A short two-tick debounce prevents duplicate click packets or events from casting twice.
 - Left-clicking a block with the Anomaly item cancels the interaction so the block is not broken.
 - Main-hand right-click uses slot 2. An offhand event never activates slot 2.
 - Slot 3 only activates from an offhand right-click while the matching Anomaly item is in the offhand and the player is Stage 3.
@@ -99,7 +99,7 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
 
 - **VOID**
   - **Void Collapse:** Locks onto the player you are looking at, deals heavy damage, and knocks them back.
-  - **Void Step:** Teleports to the nearest safe clear position and releases a damaging pulse at the destination.
+  - **Void Step:** Teleports to a safe, clear position within its range and releases a damaging pulse at the destination.
   - **Void Domain:** Builds a temporary black-concrete arena around the caster. Players still inside when it seals are trapped for 20 seconds and take seal damage. Original boundary blocks are restored when the domain ends or the plugin shuts down.
 - **VOLTAGE**
   - **Lightning Strike:** Stage 1 stores one shot, Stage 2 stores two, and Stage 3 stores three. Each click fires exactly one bolt; the cooldown starts after the last shot.
