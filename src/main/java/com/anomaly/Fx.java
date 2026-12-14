@@ -185,9 +185,9 @@ final class Fx {
                 t++;
                 double r = maxRadius * t / total;
                 boolean addOutward = outward != null && t % 2 == 0;
-                int points = particleCount(Math.max(8, (int) (r * 9.0)), addOutward ? 4 : 8);
+                int points = particleCount(Math.max(6, (int) (r * 7.0)), addOutward ? 3 : 6);
                 ring(c, r, points, 0.12, t * 0.25, from, to, 1.35f);
-                if (addOutward) outwardRing(outward, c.clone().add(0, 0.15, 0), 4, 0.12);
+                if (addOutward) outwardRing(outward, c.clone().add(0, 0.15, 0), 3, 0.12);
                 if (t >= total) cancel();
             }
         }, 1L);
@@ -643,13 +643,11 @@ final class Fx {
             @Override
             public void run() {
                 t++;
-                if (t == 3) shockwave(center, radius * 0.8, 4, AIR_TEAL, AIR_WHITE, null);
-                for (int strand = 0; strand < 2; strand++) {
-                    double a = t * 0.8 + strand * Math.PI;
-                    Location at = center.clone().add(Math.cos(a) * 1.0, t * 0.35, Math.sin(a) * 1.0);
-                    blend(at, 1, 0.05, 0.05, 0.05, AIR_WHITE, AIR_SKY, 1.4f);
-                    puff(Particle.GUST,at,1,0,0,0,.01);
-                }
+                // The primary shockwave is already running; keep the rising wind to two particles per tick.
+                double a = t * 0.8;
+                Location at = center.clone().add(Math.cos(a), t * 0.35, Math.sin(a));
+                blend(at, 1, 0.05, 0.05, 0.05, AIR_WHITE, AIR_SKY, 1.4f);
+                puff(Particle.GUST, at, 1, 0, 0, 0, .01);
                 if (t >= 10) cancel();
             }
         }, 1L);
@@ -789,8 +787,8 @@ final class Fx {
             @Override
             public void run() {
                 t++;
-                if (t % 8 == 1) shockwave(center, radius, 4, VOLT_BLUE, VOLT_WHITE, Particle.ELECTRIC_SPARK);
-                for (int strand = 0; strand < 3; strand++) {
+                // The opening shockwave already supplies the large ring; keep the charge spiral light.
+                for (int strand = 0; strand < 2; strand++) {
                     double a = t * 0.6 + strand * (Math.PI * 2.0 / 3.0);
                     Location at = center.clone().add(Math.cos(a) * 1.4, t * 0.25, Math.sin(a) * 1.4);
                     blend(at, 1, 0.05, 0.05, 0.05, VOLT_YELLOW, VOLT_WHITE, 1.4f);
@@ -840,16 +838,19 @@ final class Fx {
             int tick = 0;
             @Override public void run() {
                 tick++;
-                for (int column = tick % 4; column < 7; column += 4) {
-                    double angle = (Math.PI * 2.0 * column / 7.0) + tick * 0.12;
-                    double distance = column == 0 ? 0.0 : radius * (0.35 + 0.08 * (column % 3));
-                    Location base = origin.clone().add(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
-                    double height = Math.max(0.2, (4.2 - tick * 0.35) * (column == 0 ? 1.0 : 0.72));
-                    Location top = base.clone().add(0, height, 0);
-                    puff(Particle.FLAME, top, 1, 0.22, 0.28, 0.22, 0.04);
-                    puff(Particle.LAVA, top, 1, 0.16, 0.2, 0.16, 0.015);
-                }
                 if (tick == 3) shockwave(origin, radius, 4, PYRO_GOLD, PYRO_RED, Particle.FLAME);
+                // Do not overlap the eruption columns with the expanding shockwave.
+                if (tick < 3 || tick >= 7) {
+                    for (int column = tick % 4; column < 7; column += 4) {
+                        double angle = (Math.PI * 2.0 * column / 7.0) + tick * 0.12;
+                        double distance = column == 0 ? 0.0 : radius * (0.35 + 0.08 * (column % 3));
+                        Location base = origin.clone().add(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
+                        double height = Math.max(0.2, (4.2 - tick * 0.35) * (column == 0 ? 1.0 : 0.72));
+                        Location top = base.clone().add(0, height, 0);
+                        puff(Particle.FLAME, top, 1, 0.22, 0.28, 0.22, 0.04);
+                        puff(Particle.LAVA, top, 1, 0.16, 0.2, 0.16, 0.015);
+                    }
+                }
                 if (tick >= 9) cancel();
             }
         }, 1L);
