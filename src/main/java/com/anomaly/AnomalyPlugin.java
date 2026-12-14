@@ -617,11 +617,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 Location old=p.getLocation(); spawnParticle(Particle.REVERSE_PORTAL,old,50,.5,1,.5,.1); p.teleport(dest);
                 spawnParticle(Particle.PORTAL,dest,60,.5,1,.5,.1); playSound(dest,Sound.ENTITY_ENDERMAN_TELEPORT,1,1); }
             case "singularity-burst" -> { if(d.stage<3){tell(p,"&cRequires Stage 3.");return;} if(!ready(p,d,a,getConfig().getInt("settings.abilities.void.singularity-burst.cooldown",15)))return;
-                double r=getConfig().getDouble("settings.abilities.void.singularity-burst.radius",7), dmg=getConfig().getDouble("settings.abilities.void.singularity-burst.damage",4);
+                double r=getConfig().getDouble("settings.abilities.void.singularity-burst.radius",7), dmg=getConfig().getDouble("settings.abilities.void.singularity-burst.damage",4), pullStrength=getConfig().getDouble("settings.abilities.void.singularity-burst.pull-strength",.8), blastKnockback=getConfig().getDouble("settings.abilities.void.singularity-burst.blast-knockback",1.35);
                 Location c=p.getLocation().clone(); spawnParticle(Particle.DRAGON_BREATH,c,100,1,1,1,.12);
-                for(Player t:targetsAt(p,c,r)){Vector delta=c.toVector().subtract(t.getLocation().toVector());if(delta.lengthSquared()>0.0001)t.setVelocity(delta.normalize().multiply(.8));}
+                for(Player t:targetsAt(p,c,r)){Vector delta=c.toVector().subtract(t.getLocation().toVector());if(delta.lengthSquared()>0.0001)t.setVelocity(delta.normalize().multiply(pullStrength));}
                 Bukkit.getScheduler().runTaskLater(this,()->{if(!p.isOnline()||!p.getWorld().equals(c.getWorld()))return;
-                    for(Player t:targetsAt(p,c,r)){Vector outward=t.getLocation().toVector().subtract(c.toVector());if(outward.lengthSquared()>0.0001)t.setVelocity(outward.normalize().multiply(1.35).setY(.45));damage(p,t,dmg);}
+                    for(Player t:targetsAt(p,c,r)){Vector outward=t.getLocation().toVector().subtract(c.toVector());if(outward.lengthSquared()>0.0001)t.setVelocity(outward.normalize().multiply(blastKnockback).setY(.45));damage(p,t,dmg);}
                     spawnParticle(Particle.EXPLOSION,c,18,1,1,1,.08);spawnParticle(Particle.PORTAL,c,80,1.2,1,1.2,.1);
                     playSound(c,Sound.ENTITY_GENERIC_EXPLODE,1.0f,.7f);
                 },10L);
@@ -629,10 +629,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "black-hole" -> { if(!ready(p,d,a,getConfig().getInt("settings.abilities.void.black-hole.cooldown",60)))return;
                 Location center=p.getTargetBlockExact(18)==null?p.getLocation().add(p.getLocation().getDirection().multiply(6)):p.getTargetBlockExact(18).getLocation().add(.5,1,.5);
                 int duration=Math.max(1,getConfig().getInt("settings.abilities.void.black-hole.duration-seconds",5));
-                double radius=getConfig().getDouble("settings.abilities.void.black-hole.radius",8), dmg=getConfig().getDouble("settings.abilities.void.black-hole.damage-per-second",1);
+                double radius=getConfig().getDouble("settings.abilities.void.black-hole.radius",8), dmg=getConfig().getDouble("settings.abilities.void.black-hole.damage-per-second",1), pullStrength=getConfig().getDouble("settings.abilities.void.black-hole.pull-strength",.25);
                 new org.bukkit.scheduler.BukkitRunnable(){int tick=0; public void run(){if(!p.isOnline()||tick++>=duration*4){cancel();return;}
                     spawnParticle(Particle.PORTAL,center,35,1,1,1,.02);
-                    for(Player t:targetsAt(p,center,radius)){Vector delta=center.toVector().subtract(t.getLocation().toVector());if(delta.lengthSquared()>0.0001)t.setVelocity(delta.normalize().multiply(.25));if(tick%4==0)damage(p,t,dmg);}
+                    for(Player t:targetsAt(p,center,radius)){Vector delta=center.toVector().subtract(t.getLocation().toVector());if(delta.lengthSquared()>0.0001)t.setVelocity(delta.normalize().multiply(pullStrength));if(tick%4==0)damage(p,t,dmg);}
                 }}.runTaskTimer(this,0L,5L); playSound(center,Sound.BLOCK_RESPAWN_ANCHOR_CHARGE,1,.5f); }
             default -> tell(p,"&cUnknown Void ability.");
         }
@@ -649,6 +649,29 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         return null;
     }
 
+    private void performDash(Player player, double distance, double hitDamage, boolean overcharged) {
+        Vector direction = player.getLocation().getDirection().normalize();
+        World world = player.getWorld();
+        Set<UUID> hit = new HashSet<>();
+        new org.bukkit.scheduler.BukkitRunnable() {
+            double travelled = 0;
+            @Override public void run() {
+                if (!player.isOnline() || player.isDead() || !player.getWorld().equals(world) || travelled >= distance) { cancel(); return; }
+                Location next = player.getLocation().clone().add(direction.clone());
+                if (!world.getWorldBorder().isInside(next) || !next.getBlock().isPassable()
+                        || !next.clone().add(0, 1, 0).getBlock().isPassable()) { cancel(); return; }
+                if (!player.teleport(next)) { cancel(); return; }
+                travelled += 1;
+                spawnParticle(Particle.ELECTRIC_SPARK, player.getLocation().add(0, .9, 0), overcharged ? 24 : 16, .35, .45, .35, .06);
+                for (Entity entity : player.getNearbyEntities(1.1, 1.1, 1.1)) {
+                    if (entity instanceof Player target && !target.equals(player) && hit.add(target.getUniqueId())
+                            && !trusted(player.getUniqueId(), target.getUniqueId())) damage(player, target, hitDamage);
+                }
+            }
+        }.runTaskTimer(this, 0L, 1L);
+        playSound(player.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_IMPACT, .65f, overcharged ? .8f : 1.3f);
+    }
+
     private void castVoltage(Player p,String a,PlayerData d) {
         switch(a) {
             case "lightning-strike", "lightning-strike-plus" -> {boolean upgraded=a.equals("lightning-strike-plus");String path=upgraded?"settings.abilities.voltage.lightning-strike-plus":"settings.abilities.voltage.lightning-strike";int cd=getConfig().getInt(path+".cooldown",10);if(!ready(p,d,a,cd))return;
@@ -659,9 +682,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 playSound(hit,Sound.ENTITY_LIGHTNING_BOLT_THUNDER,.8f,1.2f);}
             case "flash-dash", "thunder-dash" -> {String path="settings.abilities.voltage."+a; int cd=getConfig().getInt(path+".cooldown",a.equals("flash-dash")?14:22);if(!ready(p,d,a,cd))return;
                 double distance=getConfig().getDouble(path+".distance",a.equals("flash-dash")?7:11);
-                Vector dir=p.getLocation().getDirection().normalize();Location origin=p.getLocation();Vector velocity=dir.multiply(Math.min(2.0,distance/5));velocity.setY(Math.max(.25,velocity.getY()));p.setVelocity(velocity);
-                spawnParticle(Particle.ELECTRIC_SPARK,origin,60,.5,.7,.5,.15);
-                for(Player t:targets(p,3))damage(p,t,a.equals("flash-dash")?2:4);}
+                double hitDamage=getConfig().getDouble(path+".damage",a.equals("flash-dash")?2:4);
+                performDash(p,distance,hitDamage,a.equals("thunder-dash"));}
             case "thunderstorm" -> {if(!ready(p,d,a,getConfig().getInt("settings.abilities.voltage.thunderstorm.cooldown",25)))return;
                 Location center=p.getTargetBlockExact(24)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(24).getLocation();
                 int count=getConfig().getInt("settings.abilities.voltage.thunderstorm.strikes",5);double r=getConfig().getDouble("settings.abilities.voltage.thunderstorm.radius",6),dmg=getConfig().getDouble("settings.abilities.voltage.thunderstorm.damage",3);
