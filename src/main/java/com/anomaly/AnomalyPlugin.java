@@ -144,7 +144,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void spawnParticle(Particle particle, Location location, int count, double offsetX, double offsetY, double offsetZ, double extra) {
         if (location == null || location.getWorld() == null || !getConfig().getBoolean("settings.effects.particles-enabled", true)) return;
-        location.getWorld().spawnParticle(particle, location, count, offsetX, offsetY, offsetZ, extra);
+        double density=getConfig().getDouble("settings.effects.particle-density",1.0);
+        if(!Double.isFinite(density)) density=1.0;
+        int scaled=count<=0?0:(density<=0?0:Math.min(40,Math.max(1,(int)Math.round(count*Math.max(0,Math.min(1.5,density))))));
+        if(scaled>0) location.getWorld().spawnParticle(particle, location, scaled, offsetX, offsetY, offsetZ, extra);
     }
     private void spawnParticle(Particle particle, Location location, int count) { spawnParticle(particle, location, count, 0, 0, 0, 0); }
     private void playSound(Location location, Sound sound, float volume, float pitch) {
@@ -1706,8 +1709,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Particle.DustOptions electricBlue = new Particle.DustOptions(Color.fromRGB(75, 175, 255), 1.15f);
         Particle.DustOptions electricWhite = new Particle.DustOptions(Color.fromRGB(225, 245, 255), 0.85f);
         Random random = new Random();
-        int segments = Math.max(8, (int) Math.ceil(length * 2.4));
-        Vector previous = start.clone();
+        int segments = Math.max(8, Math.min(10, (int) Math.ceil(length * 0.5)));
         for (int i = 1; i <= segments; i++) {
             double progress = (double) i / segments;
             Vector point = start.clone().add(direction.clone().multiply(progress));
@@ -1716,18 +1718,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 point.add(side.clone().multiply((random.nextDouble() - 0.5) * 1.15 * taper));
                 point.add(other.clone().multiply((random.nextDouble() - 0.5) * 1.15 * taper));
             }
-            Vector span = point.clone().subtract(previous);
-            int sparks = Math.max(2, (int) Math.ceil(span.length() * 7));
-            for (int j = 0; j <= sparks; j++) {
-                Location particleAt = previous.clone().add(span.clone().multiply((double) j / sparks)).toLocation(world);
-                world.spawnParticle(Particle.DUST, particleAt, 1, 0, 0, 0, 0, electricBlue);
-                if (j % 2 == 0) world.spawnParticle(Particle.ELECTRIC_SPARK, particleAt, 1, .025, .025, .025, .01);
-                if (j % 3 == 0) world.spawnParticle(Particle.DUST, particleAt, 1, 0, 0, 0, 0, electricWhite);
-            }
-            previous = point;
+            Location particleAt=point.toLocation(world);
+            world.spawnParticle(Particle.DUST,particleAt,1,0,0,0,0,electricBlue);
+            if(i%2==0) world.spawnParticle(Particle.ELECTRIC_SPARK,particleAt,1,.025,.025,.025,.01);
+            if(i%3==0) world.spawnParticle(Particle.DUST,particleAt,1,0,0,0,0,electricWhite);
         }
         world.spawnParticle(Particle.FLASH, target, 1);
-        world.spawnParticle(Particle.ELECTRIC_SPARK, target, 45, .35, .55, .35, .12);
+        world.spawnParticle(Particle.ELECTRIC_SPARK, target, 20, .35, .55, .35, .12);
         playSound(target, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.15f);
     }
 
