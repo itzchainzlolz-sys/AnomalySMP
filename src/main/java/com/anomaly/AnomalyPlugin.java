@@ -16,6 +16,10 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ShapedRecipe;
+import org.bukkit.inventory.RecipeChoice;
+import org.bukkit.event.inventory.CraftItemEvent;
+import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -43,6 +47,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final String traderTitle = ChatColor.DARK_PURPLE + "Anomaly Trader";
     private NamespacedKey itemKey;
     private NamespacedKey traderKey;
+    private NamespacedKey stage2RecipeKey;
+    private NamespacedKey stage3RecipeKey;
 
     private static final class TraderHolder implements InventoryHolder {
         private Inventory inventory;
@@ -64,6 +70,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         saveDefaultConfig();
         itemKey = new NamespacedKey(this, "anomaly_item");
         traderKey = new NamespacedKey(this, "anomaly_trader");
+        stage2RecipeKey = new NamespacedKey(this, "stage_2_upgrader_recipe");
+        stage3RecipeKey = new NamespacedKey(this, "stage_3_upgrader_recipe");
         dataFile = new File(getDataFolder(), "players.yml");
         trustFile = new File(getDataFolder(), "trust.yml");
         traderFile = new File(getDataFolder(), "trader.yml");
@@ -72,6 +80,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Objects.requireNonNull(getCommand("anomaly")).setExecutor(this);
         Objects.requireNonNull(getCommand("anomaly")).setTabCompleter(this);
         getServer().getPluginManager().registerEvents(this, this);
+        registerRecipes();
         getServer().getScheduler().runTaskTimer(this, this::saveAll, 1200L, 1200L);
         getServer().getScheduler().runTaskTimer(this, this::tickPassives, 20L, 20L);
         loadTraderState();
@@ -275,6 +284,68 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(anomaly.equals("VOLTAGE"))return Set.of("lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike").contains(ability);
         return false;
     }
+    private void registerRecipes() {
+        Bukkit.removeRecipe(stage2RecipeKey); Bukkit.removeRecipe(stage3RecipeKey);
+        ShapedRecipe stage2 = new ShapedRecipe(stage2RecipeKey, customItem("UPGRADER_2"));
+        stage2.shape("FCF", "CAC", "FCF");
+        stage2.setIngredient('F', new RecipeChoice.ExactChoice(customItem("FRAGMENT")));
+        stage2.setIngredient('C', new RecipeChoice.ExactChoice(customItem("CRYSTAL")));
+        stage2.setIngredient('A', new RecipeChoice.ExactChoice(customItem("CORE")));
+        Bukkit.addRecipe(stage2);
+        ShapedRecipe stage3 = new ShapedRecipe(stage3RecipeKey, customItem("UPGRADER_3"));
+        stage3.shape("CFC", "FAF", "CFC");
+        stage3.setIngredient('F', new RecipeChoice.ExactChoice(customItem("FRAGMENT")));
+        stage3.setIngredient('C', new RecipeChoice.ExactChoice(customItem("CRYSTAL")));
+        stage3.setIngredient('A', new RecipeChoice.ExactChoice(customItem("CORE")));
+        Bukkit.addRecipe(stage3);
+    }
+    private int countCustomItems(org.bukkit.inventory.ItemStack[] stacks, String kind) {
+        int count = 0;
+        for (org.bukkit.inventory.ItemStack stack : stacks) {
+            if (stack == null || !stack.hasItemMeta()) continue;
+            if (kind.equals(stack.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING))) count += stack.getAmount();
+        }
+        return count;
+    }
+    private void consumeMatrixItems(CraftingInventory inventory, String kind, int amount) {
+        org.bukkit.inventory.ItemStack[] matrix = inventory.getMatrix();
+        for (int i = 0; i < matrix.length && amount > 0; i++) {
+            org.bukkit.inventory.ItemStack stack = matrix[i];
+            if (stack == null || !stack.hasItemMeta()) continue;
+            if (!kind.equals(stack.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING))) continue;
+            int take = Math.min(amount, stack.getAmount()); amount -= take;
+            if (take == stack.getAmount()) matrix[i] = null; else stack.setAmount(stack.getAmount() - take);
+        }
+        inventory.setMatrix(matrix);
+    }
+    @EventHandler public void onCustomCraft(CraftItemEvent e) {
+        if (!(e.getRecipe() instanceof ShapedRecipe recipe)) return;
+        boolean stage2 = recipe.getKey().equals(stage2RecipeKey), stage3 = recipe.getKey().equals(stage3RecipeKey);
+        if (!stage2 && !stage3) return;
+        e.setCancelled(true);
+        if (!(e.getWhoClicked() instanceof Player player)) return;
+        String tier = stage2 ? "stage-2" : "stage-3";
+        int fragments = Math.max(0, getConfig().getInt("settings.recipes." + tier + "-fragments", stage2 ? 15 : 30));
+        int crystals = Math.max(0, getConfig().getInt("settings.recipes." + tier + "-crystals", stage2 ? 10 : 20));
+        int cores = Math.max(0, getConfig().getInt("settings.recipes." + tier + "-cores", stage2 ? 3 : 6));
+        double gold = Math.max(0, getConfig().getDouble("settings.recipes." + tier + "-gold", stage2 ? 5000 : 12000));
+        org.bukkit.inventory.ItemStack[] matrix = e.getInventory().getMatrix();
+        if (countCustomItems(matrix, "FRAGMENT") < fragments || countCustomItems(matrix, "CRYSTAL") < crystals || countCustomItems(matrix, "CORE") < cores) {
+            tell(player, "&cThis recipe requires " + fragments + " Fragments, " + crystals + " Void Crystals, and " + cores + " Ancient Cores."); return;
+        }
+        if (vaultEconomy() == null) { tell(player, "&cCrafting these upgraders requires Vault and a compatible economy plugin."); return; }
+        if (!withdrawGold(player, gold)) { tell(player, "&cYou do not have enough Gold or the payment failed."); return; }
+        consumeMatrixItems(e.getInventory(), "FRAGMENT", fragments);
+        consumeMatrixItems(e.getInventory(), "CRYSTAL", crystals);
+        consumeMatrixItems(e.getInventory(), "CORE", cores);
+        org.bukkit.inventory.ItemStack output = customItem(stage2 ? "UPGRADER_2" : "UPGRADER_3");
+        Map<Integer, org.bukkit.inventory.ItemStack> leftovers = player.getInventory().addItem(output);
+        leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+        tell(player, "&aCrafted a " + (stage2 ? "Stage 2" : "Stage 3") + " Anomaly Upgrader.");
+        player.getWorld().spawnParticle(Particle.PORTAL, player.getLocation().add(0, 1, 0), 35, .5, .7, .5, .06);
+        player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, .8f, 1.2f);
+    }
+
     private void loadTraderState() {
         if (!traderFile.exists()) return;
         YamlConfiguration y = YamlConfiguration.loadConfiguration(traderFile);
