@@ -384,6 +384,7 @@ final class Fx {
             case "EARTH" -> Color.fromRGB(145, 105, 65);
             case "NATURE" -> Color.fromRGB(65, 205, 95);
             case "LIGHT" -> Color.fromRGB(255, 240, 150);
+            case "LUCK" -> Color.fromRGB(255, 190, 55);
             default -> Color.WHITE;
         };
         // Keep each orbit strand a single, consistent color.
