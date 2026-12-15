@@ -233,6 +233,7 @@ final class Fx {
             case "EARTH" -> EARTH;
             case "NATURE" -> NATURE;
             case "LIGHT" -> LIGHT;
+            case "LUCK" -> Color.fromRGB(70, 230, 125);
             default -> VOLT_BLUE;
         };
     }
@@ -246,6 +247,7 @@ final class Fx {
             case "EARTH" -> Color.fromRGB(225, 175, 105);
             case "NATURE" -> Color.fromRGB(185, 255, 135);
             case "LIGHT" -> Color.fromRGB(255, 255, 245);
+            case "LUCK" -> Color.fromRGB(255, 215, 70);
             default -> VOLT_YELLOW;
         };
     }
@@ -259,6 +261,7 @@ final class Fx {
             case "EARTH" -> Particle.CLOUD;
             case "NATURE" -> Particle.HAPPY_VILLAGER;
             case "LIGHT" -> Particle.END_ROD;
+            case "LUCK" -> Particle.TOTEM_OF_UNDYING;
             default -> Particle.ELECTRIC_SPARK;
         };
     }
