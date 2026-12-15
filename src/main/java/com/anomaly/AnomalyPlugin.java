@@ -111,6 +111,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         boolean pendingReroll = false;
         int lightningShotsUsed = 0;
         long maceCooldownUntil = 0L;
+        long abilityLockoutUntil = 0L;
         final Map<Integer, String> abilitySlots = new HashMap<>();
     }
 
@@ -1491,11 +1492,25 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private boolean ready(Player p, PlayerData d, String key, int seconds) {
         long now = System.currentTimeMillis(), until = d.abilityCooldowns.getOrDefault(key, 0L);
         if (until > now) { tell(p, "&c" + ((until - now + 999) / 1000) + "s cooldown remaining."); return false; }
+        if (!beginAbilityLockout(p, d, now)) return false;
         int safeSeconds = Math.max(0, seconds);
         d.abilityCooldowns.put(key, now + safeSeconds * 1000L);
         saveAll();
         return true;
     }
+    private boolean beginAbilityLockout(Player player, PlayerData data, long now) {
+        long remaining = data.abilityLockoutUntil - now;
+        if (remaining > 0L) {
+            tell(player, "&cAbility swap locked for " + String.format(Locale.US, "%.1f", remaining / 1000.0) + "s.");
+            return false;
+        }
+        double seconds = getConfig().getDouble("settings.pvp.ability-global-lockout-seconds", 2.0);
+        if (!Double.isFinite(seconds)) seconds = 2.0;
+        seconds = Math.max(0.0, Math.min(10.0, seconds));
+        data.abilityLockoutUntil = now + Math.round(seconds * 1000.0);
+        return true;
+    }
+
     private List<Player> targets(Player p, double radius) { return targetsAt(p, p.getLocation(), radius); }
     private List<Player> targetsAt(Player caster, Location center, double radius) {
         if (caster == null || center == null || center.getWorld() == null || !Double.isFinite(radius) || radius <= 0.0) return List.of();
@@ -1515,7 +1530,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         double toughness = toughnessAttribute == null ? 0.0 : Math.max(0.0, toughnessAttribute.getValue());
         int protection = 0;
         for (org.bukkit.inventory.ItemStack piece : target.getInventory().getArmorContents())
-            if (piece != null) protection += piece.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.PROTECTION) * 4;
+            if (piece != null) protection += piece.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.PROTECTION);
+        // Protection contributes one EPF point per level; four Prot IV pieces total 16 EPF.
         double enchantFactor = 1.0 - Math.min(20, protection) * 0.04;
         double resistanceFactor = 1.0;
         var resistance = target.getPotionEffect(org.bukkit.potion.PotionEffectType.RESISTANCE);
@@ -1531,7 +1547,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void damage(Player caster, Player target, double amount) {
         if (canAbilityTarget(caster, target) && Double.isFinite(amount)) {
-            // The adjusted base hit accounts for armor, toughness, Protection, and Resistance.
+            // Raise ability hits enough to retain the stage minimum after vanilla armor,
+            // toughness, Protection, and Resistance mitigation.
             abilityDamageCasters.add(caster.getUniqueId());
             try { target.damage(Math.max(minimumPvpAbilityDamage(caster, target), amount), caster); }
             finally { abilityDamageCasters.remove(caster.getUniqueId()); }
@@ -2389,6 +2406,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     tell(p, "&cYour lightning strike has no valid target.");
                     return;
                 }
+                if (!beginAbilityLockout(p, d, now)) return;
                 d.lightningShotsUsed++;
                 int shotsLeft = maxShots - d.lightningShotsUsed;
                 if (shotsLeft == 0) d.abilityCooldowns.put("lightning-strike", now + cooldown * 1000L);
