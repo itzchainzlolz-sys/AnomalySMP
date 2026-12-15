@@ -46,7 +46,11 @@ settings:
     light:
       revelation: { cooldown: 18, radius: 18.0, duration: 5, damage: 2.0 }
       radiant-sanctuary: { cooldown: 40, duration: 8, damage: 2.0 }
-      divine-reversal: { cooldown: 60, storage-cap: 24.0, shield-cap: 12.0 }
+      divine-reversal: { cooldown: 60, storage-cap: 24.0, shield-cap: 16.0 }
+    luck:
+      loaded-shot: { cooldown: 9, damage: 7.0 }
+      fates-gamble: { cooldown: 22, radius: 6.0, damage: 9.0, jackpot-damage: 13.0, shower-damage: 8.0 }
+      jackpot: { cooldown: 55, radius: 9.0, strike-damage: 5.0, final-damage: 12.0 }
 
   air:
     double-jump-cooldown-seconds: 2
@@ -61,6 +65,11 @@ settings:
     stage-2-damage-multiplier: 1.20
     burning-touch-chance: 0.25
     burning-touch-seconds: 3
+  nature:
+    living-roots-chance: 0.20
+  luck:
+    lucky-dodge-chance: 0.08
+    lucky-dodge-cooldown-seconds: 4
   voltage:
     combo-speed-per-hit: 0.02
     combo-speed-max-stacks: 5
