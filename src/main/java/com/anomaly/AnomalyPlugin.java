@@ -1097,7 +1097,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "ANOMALY_EARTH" -> "earth_anomaly";
             case "ANOMALY_NATURE" -> "nature_anomaly";
             case "ANOMALY_LIGHT" -> "light_anomaly";
-            // LUCK intentionally uses the vanilla Anomaly item appearance; no new pack model is required.
+            case "ANOMALY_LUCK" -> "luck_anomaly";
             case "REROLL" -> "reroll_token";
             case "UPGRADER_2" -> "stage_2_upgrader";
             case "UPGRADER_3" -> "stage_3_upgrader";
