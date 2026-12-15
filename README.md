@@ -1,6 +1,6 @@
 # AnomalySMP
 
-A Paper PvP plugin with eight evolving Anomalies: **VOID**, **VOLTAGE**, **AIR**, **PYRO**, **FROST**, **EARTH**, **NATURE**, and **LIGHT**.
+A Paper PvP plugin with nine evolving Anomalies: **VOID**, **VOLTAGE**, **AIR**, **PYRO**, **FROST**, **EARTH**, **NATURE**, **LIGHT**, and **LUCK**.
 
 ## Requirements
 
@@ -63,7 +63,7 @@ All commands below require `anomaly.admin`.
 
 | Command | Description |
 |---|---|
-| `/anomaly give <player> <anomaly>` | Assign VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, or LIGHT |
+| `/anomaly give <player> <anomaly>` | Assign VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, or LIGHT, or LUCK |
 | `/anomaly random <player>` | Assign a random Anomaly |
 | `/anomaly rollall` | Start rolls for eligible online players |
 | `/anomaly setstage <player> <1-3>` | Set a player's stage |
@@ -82,6 +82,8 @@ Ability slot numbers always map to the inputs in the Controls table: **1 = main-
 
 ## Anomalies
 
+**LUCK is now included in the anomaly pool, reroll animation, admin assignment, and matching Anomaly item.** Its active abilities and passives are not implemented in this identity/roll-list update yet.
+
 The default slot assignments are shown below. Administrators can use `/anomaly ability` to assign another unlocked ability belonging to that Anomaly to a slot.
 
 | Anomaly | Stage 1 — Slot 1 | Stage 2 — Slot 2 | Stage 3 — Slot 3 |
@@ -94,6 +96,7 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
 | **EARTH** | Stoneguard | Faultline | Titan's Grasp |
 | **NATURE** | Seed of Ruin | Verdant Sanctuary | Apex Bloom |
 | **LIGHT** | Revelation | Radiant Sanctuary | Divine Reversal |
+| **LUCK** | Ability kit not added yet | Ability kit not added yet | Ability kit not added yet |
 
 ### Ability behavior
 
