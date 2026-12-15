@@ -66,6 +66,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private int voidDomainMinX, voidDomainMaxX, voidDomainMinY, voidDomainMaxY, voidDomainMinZ, voidDomainMaxZ;
     private final Map<UUID, org.bukkit.scheduler.BukkitTask> rollTasks = new HashMap<>();
     private final Fx fx = new Fx(this);
+    private static final List<String> ANOMALY_TYPES = List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT");
     private final ExecutorService storageExecutor = Executors.newSingleThreadExecutor(task -> { Thread thread = new Thread(task, "AnomalySMP-Storage"); thread.setDaemon(true); return thread; });
     private File dataFile;
     private File trustFile;
@@ -276,25 +277,27 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (!leftovers.isEmpty()) tell(player, "&cYour Anomaly is assigned, but your inventory is full. Make room for its Anomaly item.");
     }
 
+    /** Returns every built-in Anomaly, plus any valid configured additions, in stable order. */
+    private List<String> availableAnomalies() {
+        LinkedHashSet<String> available = new LinkedHashSet<>(ANOMALY_TYPES);
+        for (String configured : getConfig().getStringList("settings.available-anomalies")) {
+            if (configured != null) {
+                String type = configured.trim().toUpperCase(Locale.ROOT);
+                if (ANOMALY_TYPES.contains(type)) available.add(type);
+            }
+        }
+        return new ArrayList<>(available);
+    }
+
     private String randomAnomaly(String avoid) {
-        List<String> available = getConfig().getStringList("settings.available-anomalies");
-        if (available.isEmpty()) available = List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT");
-        List<String> choices = available.stream().map(v -> v.toUpperCase(Locale.ROOT)).filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT").contains(v)).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-        if (choices.isEmpty()) choices = new ArrayList<>(List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT"));
+        List<String> choices = availableAnomalies();
         if (choices.size() > 1) choices.removeIf(a -> a.equalsIgnoreCase(avoid));
         return choices.get(new Random().nextInt(choices.size()));
     }
     private void startRollAnimation(Player player) {
         UUID id = player.getUniqueId();
         if (!rollingPlayers.add(id)) { tell(player, "&cAn Anomaly roll is already running."); return; }
-        List<String> choices = getConfig().getStringList("settings.available-anomalies");
-        if (choices.isEmpty()) choices = List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT");
-        List<String> display = choices.stream()
-                .map(v -> v.toUpperCase(Locale.ROOT))
-                .filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT").contains(v))
-                .distinct()
-                .toList();
-        if (display.isEmpty()) display = List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT");
+        List<String> display = availableAnomalies();
         final List<String> rollOptions = display;
         org.bukkit.scheduler.BukkitTask task = new org.bukkit.scheduler.BukkitRunnable() {
             int frame = 0;
@@ -1672,7 +1675,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(sub.equals("roll")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;startRollAnimation(p);return true;}
         if(!admin(sender))return true;
         switch(sub){
-            case "give","random"->{if(args.length<2||(sub.equals("give")&&args.length<3)){tell(sender,"&cUsage: /anomaly "+sub+" <player>"+(sub.equals("give")?" <VOID|VOLTAGE|AIR|PYRO|FROST|EARTH|NATURE|LIGHT>":""));return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String type=sub.equals("random")?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2].toUpperCase(Locale.ROOT);if(!Set.of("VOID","VOLTAGE","AIR","PYRO","FROST","EARTH","NATURE","LIGHT").contains(type)){tell(sender,"&cAnomaly must be VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, or LIGHT.");return true;}assign(t,type);tell(sender,"&aAssigned "+type+" and gave "+t.getName()+" the matching Anomaly item.");}
+            case "give","random"->{if(args.length<2||(sub.equals("give")&&args.length<3)){tell(sender,"&cUsage: /anomaly "+sub+" <player>"+(sub.equals("give")?" <VOID|VOLTAGE|AIR|PYRO|FROST|EARTH|NATURE|LIGHT>":""));return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String type=sub.equals("random")?randomAnomaly(profile(t.getUniqueId()).anomaly):args[2].toUpperCase(Locale.ROOT);if(!ANOMALY_TYPES.contains(type)){tell(sender,"&cAnomaly must be VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, or LIGHT.");return true;}assign(t,type);tell(sender,"&aAssigned "+type+" and gave "+t.getName()+" the matching Anomaly item.");}
             case "rollall"->{int count=0;for(Player t:Bukkit.getOnlinePlayers())if(profile(t.getUniqueId()).anomaly.isBlank()){startRollAnimation(t);count++;}tell(sender,"&aStarted Anomaly rolls for "+count+" eligible online players.");}
             case "setstage"->{if(args.length<3){tell(sender,"&cUsage: /anomaly setstage <player> <1-3>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{int stage=Integer.parseInt(args[2]);if(stage<1||stage>3){tell(sender,"&cStage must be 1, 2, or 3.");return true;}evolve(t,stage);saveAll();}catch(NumberFormatException ex){tell(sender,"&cStage must be 1, 2, or 3.");}}
             case "upgrader","rerolltoken","giveitem"->{if(args.length<2){tell(sender,"&cUsage: /anomaly "+sub+" <player> [stage|item]");return true;}if(sub.equals("upgrader")&&(args.length<3||!Set.of("2","3").contains(args[2]))){tell(sender,"&cUsage: /anomaly upgrader <player> <2|3>");return true;}if(sub.equals("giveitem")&&args.length<3){tell(sender,"&cUsage: /anomaly giveitem <player> <item>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}String kind=sub.equals("rerolltoken")?"REROLL":sub.equals("upgrader")?(args.length>2&&args[2].equals("3")?"UPGRADER_3":"UPGRADER_2"):args.length>2?args[2].toUpperCase(Locale.ROOT):"FRAGMENT";if(!Set.of("REROLL","UPGRADER_2","UPGRADER_3","FRAGMENT","CRYSTAL","CORE").contains(kind)){tell(sender,"&cItem must be FRAGMENT, CRYSTAL, CORE, REROLL, or an upgrader.");return true;}Map<Integer,org.bukkit.inventory.ItemStack> leftovers=t.getInventory().addItem(customItem(kind));leftovers.values().forEach(item->t.getWorld().dropItemNaturally(t.getLocation(),item));tell(sender,"&aItem given.");}
@@ -1787,7 +1790,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
             } else if (args.length == 3) {
                 switch (sub) {
-                    case "give" -> suggestions.addAll(List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT"));
+                    case "give" -> suggestions.addAll(ANOMALY_TYPES);
                     case "upgrader" -> suggestions.addAll(List.of("2", "3"));
                     case "giveitem" -> suggestions.addAll(List.of("FRAGMENT", "CRYSTAL", "CORE", "REROLL", "UPGRADER_2", "UPGRADER_3"));
                     case "trust" -> Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName()));
