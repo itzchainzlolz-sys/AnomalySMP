@@ -7,6 +7,7 @@ settings:
   pvp:
     mace-cooldown-enabled: true
     mace-cooldown-seconds: 60
+    ability-global-lockout-seconds: 2.0
   trust:
     enabled: true
     protect-all-pvp: true
