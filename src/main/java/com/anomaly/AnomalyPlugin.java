@@ -977,10 +977,45 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 .filter(t -> !t.equals(caster) && t.getWorld().equals(center.getWorld()) && t.getLocation().distanceSquared(center) <= squared
                         && !trusted(caster.getUniqueId(), t.getUniqueId())).toList();
     }
+    /**
+     * Converts the configured ability damage into the amount needed before vanilla
+     * armor and Protection enchantments so the configured value is meaningful
+     * against fully enchanted diamond/netherite armor. Resistance, absorption,
+     * shields, totems, and normal damage events still apply.
+     */
+    private double abilityDamageInput(Player target, double desiredDamage) {
+        if (!getConfig().getBoolean("settings.ability-damage.armor-piercing", true)) return desiredDamage;
+        double armor = 0.0;
+        double toughness = 0.0;
+        var armorAttribute = target.getAttribute(Attribute.ARMOR);
+        var toughnessAttribute = target.getAttribute(Attribute.ARMOR_TOUGHNESS);
+        if (armorAttribute != null) armor = Math.max(0.0, armorAttribute.getValue());
+        if (toughnessAttribute != null) toughness = Math.max(0.0, toughnessAttribute.getValue());
+
+        int protectionLevel = 0;
+        for (org.bukkit.inventory.ItemStack piece : target.getInventory().getArmorContents()) {
+            if (piece != null && piece.hasItemMeta()) {
+                protectionLevel += piece.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.PROTECTION);
+            }
+        }
+        double protectionMultiplier = 1.0 - Math.min(20, protectionLevel * 4) / 25.0;
+        double input = Math.max(0.0, desiredDamage);
+        // Armor reduction depends on incoming damage, so solve iteratively.
+        for (int i = 0; i < 8; i++) {
+            double armorTerm = Math.min(20.0, Math.max(armor / 5.0,
+                    armor - input / (2.0 + toughness / 4.0)));
+            double armorMultiplier = 1.0 - armorTerm / 25.0;
+            double combined = Math.max(0.04, armorMultiplier * protectionMultiplier);
+            input = Math.min(2048.0, Math.max(0.0, desiredDamage) / combined);
+        }
+        return input;
+    }
+
     private void damage(Player caster, Player target, double amount) {
-        if (target.isOnline() && !trusted(caster.getUniqueId(), target.getUniqueId())) {
+        if (target.isOnline() && !trusted(caster.getUniqueId(), target.getUniqueId()) && amount > 0.0) {
             abilityDamageCasters.add(caster.getUniqueId());
-            try { target.damage(amount, caster); } finally { abilityDamageCasters.remove(caster.getUniqueId()); }
+            try { target.damage(abilityDamageInput(target, amount), caster); }
+            finally { abilityDamageCasters.remove(caster.getUniqueId()); }
         }
     }
 
