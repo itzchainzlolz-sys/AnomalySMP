@@ -66,7 +66,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Map<UUID,Double> reversalStored = new HashMap<>();
     private final Map<UUID,Long> luckyDodgeReadyAt = new HashMap<>(), lightProtectionReadyAt = new HashMap<>(), secondDawnReadyAt = new HashMap<>(), earthArmorReadyAt = new HashMap<>();
     private final Map<UUID,ArmorTransform> earthArmorTransforms = new HashMap<>();
-    private record ArmorTransform(org.bukkit.inventory.ItemStack[] original, long expiresAt) {}
+    private record ArmorTransform(org.bukkit.inventory.ItemStack[] original, long expiresAt, int transformedPieces) {}
     private final Map<String, BlockState> voidDomainOriginalBlocks = new LinkedHashMap<>();
     private final Set<String> voidDomainProtectedBlocks = new HashSet<>();
     private org.bukkit.scheduler.BukkitTask voidDomainTask;
@@ -310,11 +310,15 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void activateNetherforgedArmor(Player player) {
         UUID id=player.getUniqueId();org.bukkit.inventory.ItemStack[] current=player.getInventory().getArmorContents();
         org.bukkit.inventory.ItemStack[] original=new org.bukkit.inventory.ItemStack[current.length],transformed=new org.bukkit.inventory.ItemStack[current.length];
-        Material[] netherite={Material.NETHERITE_BOOTS,Material.NETHERITE_LEGGINGS,Material.NETHERITE_CHESTPLATE,Material.NETHERITE_HELMET};boolean changed=false;
+        Material[] netherite={Material.NETHERITE_BOOTS,Material.NETHERITE_LEGGINGS,Material.NETHERITE_CHESTPLATE,Material.NETHERITE_HELMET};boolean changed=false; int transformedPieces=0;
         for(int i=0;i<current.length;i++){original[i]=current[i]==null?null:current[i].clone();transformed[i]=current[i]==null?null:current[i].clone();if(transformed[i]==null)continue;
-            Material type=transformed[i].getType();if(type==Material.DIAMOND_BOOTS||type==Material.DIAMOND_LEGGINGS||type==Material.DIAMOND_CHESTPLATE||type==Material.DIAMOND_HELMET){transformed[i].setType(netherite[i]);changed=true;}}
-        if(!changed)return;player.getInventory().setArmorContents(transformed);earthArmorTransforms.put(id,new ArmorTransform(original,System.currentTimeMillis()+60_000L));
+            Material type=transformed[i].getType();if(type==Material.DIAMOND_BOOTS||type==Material.DIAMOND_LEGGINGS||type==Material.DIAMOND_CHESTPLATE||type==Material.DIAMOND_HELMET){transformed[i].setType(netherite[i]);changed=true;transformedPieces++;}}
+        if(!changed)return;player.getInventory().setArmorContents(transformed);earthArmorTransforms.put(id,new ArmorTransform(original,System.currentTimeMillis()+60_000L,transformedPieces));
         earthArmorReadyAt.put(id,System.currentTimeMillis()+120_000L);
+        var toughness=player.getAttribute(Attribute.ARMOR_TOUGHNESS);
+        if(toughness!=null)toughness.addModifier(new AttributeModifier(new NamespacedKey(this,"netherforged_toughness_offset"),-transformedPieces,AttributeModifier.Operation.ADD_NUMBER));
+        var knockback=player.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
+        if(knockback!=null)knockback.addModifier(new AttributeModifier(new NamespacedKey(this,"netherforged_knockback_offset"),-.1*transformedPieces,AttributeModifier.Operation.ADD_NUMBER));
         spawnDust(player.getLocation().add(0,1,0),65,.8,1,.8,Color.fromRGB(190,75,35),1.7f);
         spawnParticle(Particle.LAVA,player.getLocation().add(0,1,0),22,.6,.8,.6,.02);playSound(player.getLocation(),Sound.ITEM_ARMOR_EQUIP_NETHERITE,1,.8f);
         tell(player,"&6Netherforged Armor activated for 60 seconds!");
@@ -323,6 +327,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private void restoreNetherforgedArmor(Player player) {
         ArmorTransform transform=earthArmorTransforms.remove(player.getUniqueId());if(transform==null)return;
+        var toughness=player.getAttribute(Attribute.ARMOR_TOUGHNESS);
+        if(toughness!=null)toughness.getModifiers().stream().filter(m->m.getKey().equals(new NamespacedKey(this,"netherforged_toughness_offset"))).toList().forEach(toughness::removeModifier);
+        var knockback=player.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
+        if(knockback!=null)knockback.getModifiers().stream().filter(m->m.getKey().equals(new NamespacedKey(this,"netherforged_knockback_offset"))).toList().forEach(knockback::removeModifier);
         player.getInventory().setArmorContents(Arrays.stream(transform.original()).map(item->item==null?null:item.clone()).toArray(org.bukkit.inventory.ItemStack[]::new));
         if(player.isOnline()){spawnParticle(Particle.CLOUD,player.getLocation().add(0,1,0),24,.5,.7,.5,.03);playSound(player.getLocation(),Sound.ITEM_ARMOR_EQUIP_DIAMOND,.8f,1);tell(player,"&7Netherforged Armor faded.");}
     }
