@@ -270,34 +270,30 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (remaining <= 0L) return "&aREADY";
         return "&c" + ((remaining + 999L) / 1000L) + "s";
     }
-
     private void tickPassives() {
         prunePlayerAbilityTasks();
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerData d = profile(p.getUniqueId());
             if (d.anomaly.equals("FROST")) p.setFreezeTicks(0);
             if (d.anomaly.equals("LIGHT") && p.hasPotionEffect(org.bukkit.potion.PotionEffectType.BLINDNESS)) p.removePotionEffect(org.bukkit.potion.PotionEffectType.BLINDNESS);
-            if (d.anomaly.equals("NATURE") && p.getHealth()<p.getMaxHealth()) p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.REGENERATION,45,0,true,false,false));
+            if (d.anomaly.equals("NATURE") && p.getHealth() < p.getMaxHealth())
+                p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.REGENERATION, 45, 0, true, false, false));
             if (d.anomaly.equals("AIR") && p.getGameMode() != GameMode.CREATIVE && p.getGameMode() != GameMode.SPECTATOR) {
                 long readyAt = airDoubleJumpCooldowns.getOrDefault(p.getUniqueId(), 0L);
                 if (p.isOnGround() || System.currentTimeMillis() >= readyAt) {
                     if (!p.isFlying()) p.setAllowFlight(true);
-                } else if (!p.isFlying()) {
-                    p.setAllowFlight(false);
-                }
+                } else if (!p.isFlying()) p.setAllowFlight(false);
             }
-            if (d.anomaly.equals("EARTH") && p.getHealth() <= 4.0 && !earthArmorTransforms.containsKey(p.getUniqueId())
-                    && System.currentTimeMillis() >= earthArmorReadyAt.getOrDefault(p.getUniqueId(), 0L)) activateNetherforgedArmor(p);
-            if (d.anomaly.equals("LIGHT") && d.stage >= 2 && p.getHealth() <= 5.0
+            if (d.anomaly.equals("EARTH")) tryActivateNetherforgedArmor(p);
+            if (d.anomaly.equals("LIGHT") && d.stage >= 2 && p.getHealth() <= 10.0
                     && System.currentTimeMillis() >= lightProtectionReadyAt.getOrDefault(p.getUniqueId(), 0L)) {
                 lightProtectionReadyAt.put(p.getUniqueId(), System.currentTimeMillis() + 60_000L);
                 p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.RESISTANCE, 80, 1, true, false, false));
-                spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0,1,0), 28, .6,.8,.6,.08);
+                spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 28, .6, .8, .6, .08);
                 playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, .7f, 1.5f);
             }
-            if (d.anomaly.equals("VOLTAGE") && d.stage >= 1 && d.voltageHitStacks > 0) {
+            if (d.anomaly.equals("VOLTAGE") && d.stage >= 1 && d.voltageHitStacks > 0)
                 fx.voltageAura(p.getLocation().add(0, 1, 0), d.voltageHitStacks);
-            }
         }
     }
     private void spawnDust(Location at,int count,double x,double y,double z,Color color,float size) {
@@ -307,32 +303,113 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if(scaled>0)at.getWorld().spawnParticle(Particle.DUST,at,scaled,x,y,z,0,new Particle.DustOptions(color,size));
     }
 
-    private void activateNetherforgedArmor(Player player) {
-        UUID id=player.getUniqueId();org.bukkit.inventory.ItemStack[] current=player.getInventory().getArmorContents();
-        org.bukkit.inventory.ItemStack[] original=new org.bukkit.inventory.ItemStack[current.length],transformed=new org.bukkit.inventory.ItemStack[current.length];
-        Material[] netherite={Material.NETHERITE_BOOTS,Material.NETHERITE_LEGGINGS,Material.NETHERITE_CHESTPLATE,Material.NETHERITE_HELMET};boolean changed=false; int transformedPieces=0;
-        for(int i=0;i<current.length;i++){original[i]=current[i]==null?null:current[i].clone();transformed[i]=current[i]==null?null:current[i].clone();if(transformed[i]==null)continue;
-            Material type=transformed[i].getType();if(type==Material.DIAMOND_BOOTS||type==Material.DIAMOND_LEGGINGS||type==Material.DIAMOND_CHESTPLATE||type==Material.DIAMOND_HELMET){transformed[i].setType(netherite[i]);changed=true;transformedPieces++;}}
-        if(!changed)return;player.getInventory().setArmorContents(transformed);earthArmorTransforms.put(id,new ArmorTransform(original,System.currentTimeMillis()+60_000L,transformedPieces));
-        earthArmorReadyAt.put(id,System.currentTimeMillis()+120_000L);
-        var toughness=player.getAttribute(Attribute.ARMOR_TOUGHNESS);
-        if(toughness!=null)toughness.addModifier(new AttributeModifier(new NamespacedKey(this,"netherforged_toughness_offset"),-transformedPieces,AttributeModifier.Operation.ADD_NUMBER));
-        var knockback=player.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
-        if(knockback!=null)knockback.addModifier(new AttributeModifier(new NamespacedKey(this,"netherforged_knockback_offset"),-.1*transformedPieces,AttributeModifier.Operation.ADD_NUMBER));
-        spawnDust(player.getLocation().add(0,1,0),65,.8,1,.8,Color.fromRGB(190,75,35),1.7f);
-        spawnParticle(Particle.LAVA,player.getLocation().add(0,1,0),22,.6,.8,.6,.02);playSound(player.getLocation(),Sound.ITEM_ARMOR_EQUIP_NETHERITE,1,.8f);
-        tell(player,"&6Netherforged Armor activated for 60 seconds!");
-        Bukkit.getScheduler().runTaskLater(this,()->{if(player.isOnline())restoreNetherforgedArmor(player);},1200L);
+    private Material netheriteForDiamond(Material type) {
+        return switch (type) {
+            case DIAMOND_BOOTS -> Material.NETHERITE_BOOTS;
+            case DIAMOND_LEGGINGS -> Material.NETHERITE_LEGGINGS;
+            case DIAMOND_CHESTPLATE -> Material.NETHERITE_CHESTPLATE;
+            case DIAMOND_HELMET -> Material.NETHERITE_HELMET;
+            default -> null;
+        };
     }
 
+    private Material diamondForNetherite(Material type) {
+        return switch (type) {
+            case NETHERITE_BOOTS -> Material.DIAMOND_BOOTS;
+            case NETHERITE_LEGGINGS -> Material.DIAMOND_LEGGINGS;
+            case NETHERITE_CHESTPLATE -> Material.DIAMOND_CHESTPLATE;
+            case NETHERITE_HELMET -> Material.DIAMOND_HELMET;
+            default -> null;
+        };
+    }
+
+    private org.bukkit.inventory.ItemStack convertArmorPiece(org.bukkit.inventory.ItemStack source, Material targetType) {
+        if (source == null || targetType == null) return source == null ? null : source.clone();
+        org.bukkit.inventory.ItemStack converted = source.clone();
+        org.bukkit.inventory.meta.ItemMeta originalMeta = source.getItemMeta();
+        converted.setType(targetType);
+        if (originalMeta != null) converted.setItemMeta(originalMeta);
+        org.bukkit.inventory.meta.ItemMeta convertedMeta = converted.getItemMeta();
+        if (convertedMeta instanceof org.bukkit.inventory.meta.Damageable damageable) {
+            int maxDurability = targetType.getMaxDurability();
+            if (maxDurability > 0 && damageable.getDamage() >= maxDurability) {
+                damageable.setDamage(maxDurability - 1);
+                converted.setItemMeta(convertedMeta);
+            }
+        }
+        return converted;
+    }
+
+    private void removeNetherforgedModifiers(Player player) {
+        var toughness = player.getAttribute(Attribute.ARMOR_TOUGHNESS);
+        if (toughness != null) toughness.getModifiers().stream()
+                .filter(m -> m.getKey().equals(new NamespacedKey(this, "netherforged_toughness_offset")))
+                .toList().forEach(toughness::removeModifier);
+        var knockback = player.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
+        if (knockback != null) knockback.getModifiers().stream()
+                .filter(m -> m.getKey().equals(new NamespacedKey(this, "netherforged_knockback_offset")))
+                .toList().forEach(knockback::removeModifier);
+    }
+
+    private void tryActivateNetherforgedArmor(Player player) {
+        UUID id = player.getUniqueId();
+        if (!player.isOnline() || player.isDead() || !profile(id).anomaly.equals("EARTH")
+                || player.getHealth() > 4.0 || earthArmorTransforms.containsKey(id)
+                || System.currentTimeMillis() < earthArmorReadyAt.getOrDefault(id, 0L)) return;
+        activateNetherforgedArmor(player);
+    }
+    private void activateNetherforgedArmor(Player player) {
+        UUID id = player.getUniqueId();
+        org.bukkit.inventory.ItemStack[] current = player.getInventory().getArmorContents();
+        org.bukkit.inventory.ItemStack[] original = new org.bukkit.inventory.ItemStack[current.length];
+        org.bukkit.inventory.ItemStack[] transformed = new org.bukkit.inventory.ItemStack[current.length];
+        boolean changed = false;
+        int transformedPieces = 0;
+        for (int i = 0; i < current.length; i++) {
+            original[i] = current[i] == null ? null : current[i].clone();
+            transformed[i] = current[i] == null ? null : current[i].clone();
+            if (transformed[i] == null) continue;
+            Material netherite = netheriteForDiamond(transformed[i].getType());
+            if (netherite != null) {
+                transformed[i] = convertArmorPiece(transformed[i], netherite);
+                changed = true;
+                transformedPieces++;
+            }
+        }
+        if (!changed) return;
+        removeNetherforgedModifiers(player);
+        player.getInventory().setArmorContents(transformed);
+        earthArmorTransforms.put(id, new ArmorTransform(original, System.currentTimeMillis() + 60_000L, transformedPieces));
+        earthArmorReadyAt.put(id, System.currentTimeMillis() + 120_000L);
+        spawnDust(player.getLocation().add(0, 1, 0), 65, .8, 1, .8, Color.fromRGB(190, 75, 35), 1.7f);
+        spawnParticle(Particle.LAVA, player.getLocation().add(0, 1, 0), 22, .6, .8, .6, .02);
+        playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1, .8f);
+        tell(player, "&6Netherforged Armor activated for 60 seconds!");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (player.isOnline()) restoreNetherforgedArmor(player);
+        }, 1200L);
+    }
     private void restoreNetherforgedArmor(Player player) {
-        ArmorTransform transform=earthArmorTransforms.remove(player.getUniqueId());if(transform==null)return;
-        var toughness=player.getAttribute(Attribute.ARMOR_TOUGHNESS);
-        if(toughness!=null)toughness.getModifiers().stream().filter(m->m.getKey().equals(new NamespacedKey(this,"netherforged_toughness_offset"))).toList().forEach(toughness::removeModifier);
-        var knockback=player.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
-        if(knockback!=null)knockback.getModifiers().stream().filter(m->m.getKey().equals(new NamespacedKey(this,"netherforged_knockback_offset"))).toList().forEach(knockback::removeModifier);
-        player.getInventory().setArmorContents(Arrays.stream(transform.original()).map(item->item==null?null:item.clone()).toArray(org.bukkit.inventory.ItemStack[]::new));
-        if(player.isOnline()){spawnParticle(Particle.CLOUD,player.getLocation().add(0,1,0),24,.5,.7,.5,.03);playSound(player.getLocation(),Sound.ITEM_ARMOR_EQUIP_DIAMOND,.8f,1);tell(player,"&7Netherforged Armor faded.");}
+        ArmorTransform transform = earthArmorTransforms.remove(player.getUniqueId());
+        if (transform == null) return;
+        removeNetherforgedModifiers(player);
+        org.bukkit.inventory.ItemStack[] current = player.getInventory().getArmorContents();
+        org.bukkit.inventory.ItemStack[] original = transform.original();
+        for (int i = 0; i < Math.min(current.length, original.length); i++) {
+            if (original[i] == null) continue;
+            Material transformedType = netheriteForDiamond(original[i].getType());
+            if (transformedType == null) continue;
+            if (current[i] != null && current[i].getType() == transformedType)
+                current[i] = convertArmorPiece(current[i], original[i].getType());
+            else if (current[i] == null)
+                current[i] = original[i].clone();
+        }
+        player.getInventory().setArmorContents(current);
+        if (player.isOnline()) {
+            spawnParticle(Particle.CLOUD, player.getLocation().add(0, 1, 0), 24, .5, .7, .5, .03);
+            playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_DIAMOND, .8f, 1);
+            tell(player, "&7Netherforged Armor faded.");
+        }
     }
 
     private void updateVoidAttributes(Player p) {
@@ -345,13 +422,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         resistance.getModifiers().stream().filter(m -> resistKey.equals(m.getKey())).toList().forEach(resistance::removeModifier);
         PlayerData d = profile(p.getUniqueId());
         if (d.anomaly.equals("VOID") && d.stage >= 1) {
-            double knockback = Math.max(0, Math.min(1, getConfig().getDouble("void.knockback-resistance", .15)));
+            double knockback = Math.max(0, Math.min(1, getConfig().getDouble("settings.void.knockback-resistance", .15)));
             if (knockback > 0) resistance.addModifier(new AttributeModifier(resistKey, knockback, AttributeModifier.Operation.ADD_NUMBER));
         }
         NamespacedKey airResistanceKey = new NamespacedKey(this, "air_knockback_resistance");
         resistance.getModifiers().stream().filter(m -> airResistanceKey.equals(m.getKey())).toList().forEach(resistance::removeModifier);
         if (d.anomaly.equals("AIR") && d.stage >= 3) {
-            double knockback = Math.max(0, Math.min(1, getConfig().getDouble("air.stage-3-knockback-resistance", .20)));
+            double knockback = Math.max(0, Math.min(1, getConfig().getDouble("settings.air.stage-3-knockback-resistance", .20)));
             if (knockback > 0) resistance.addModifier(new AttributeModifier(airResistanceKey, knockback, AttributeModifier.Operation.ADD_NUMBER));
         }
         NamespacedKey earthResistanceKey = new NamespacedKey(this, "earth_knockback_resistance");
@@ -360,8 +437,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         NamespacedKey voltageKey = new NamespacedKey(this, "voltage_combo_speed");
         speed.getModifiers().stream().filter(m -> voltageKey.equals(m.getKey())).toList().forEach(speed::removeModifier);
         if (d.anomaly.equals("VOLTAGE") && d.stage >= 1 && d.voltageHitStacks > 0) {
-            double perStack = Math.max(0, getConfig().getDouble("voltage.combo-speed-per-hit", .02));
-            int maxStacks = Math.max(1, getConfig().getInt("voltage.combo-speed-max-stacks", 5));
+            double perStack = Math.max(0, getConfig().getDouble("settings.voltage.combo-speed-per-hit", .02));
+            int maxStacks = Math.max(1, getConfig().getInt("settings.voltage.combo-speed-max-stacks", 5));
             double bonus = Math.min(.10, perStack * Math.min(d.voltageHitStacks, maxStacks));
             if (bonus > 0) speed.addModifier(new AttributeModifier(voltageKey, bonus, AttributeModifier.Operation.ADD_NUMBER));
         }
@@ -371,16 +448,18 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private boolean admin(CommandSender s) { if (s.hasPermission("anomaly.admin")) return true; tell(s, "&cYou do not have permission."); return false; }
     private boolean canUse(CommandSender s) { if (s.hasPermission("anomaly.use")) return true; tell(s, "&cYou do not have permission to use Anomaly features."); return false; }
     private Player online(String name) { return Bukkit.getPlayerExact(name); }
-
     private void assign(Player p, String type) {
-        if (p.getUniqueId().equals(voidDomainCasterId)) restoreVoidDomain();
-        cancelPlayerAbilityTasks(p.getUniqueId());
-        PlayerData d = profile(p.getUniqueId());
-        org.bukkit.scheduler.BukkitTask activeRoll = rollTasks.remove(p.getUniqueId());
+        UUID id = p.getUniqueId();
+        if (id.equals(voidDomainCasterId)) restoreVoidDomain();
+        restoreNetherforgedArmor(p);
+        cancelPlayerAbilityTasks(id);
+        PlayerData d = profile(id);
+        org.bukkit.scheduler.BukkitTask activeRoll = rollTasks.remove(id);
         if (activeRoll != null) activeRoll.cancel();
-        rollingPlayers.remove(p.getUniqueId());
+        rollingPlayers.remove(id);
         d.anomaly = type.toUpperCase(Locale.ROOT); d.stage = 1; d.kills = 0; d.deaths = 0;
         d.abilityCooldowns.clear(); d.abilitySlots.clear(); d.voltageHitStacks = 0; d.lightningShotsUsed = 0; d.pendingReroll = false;
+        luckyDodgeReadyAt.remove(id); lightProtectionReadyAt.remove(id); secondDawnReadyAt.remove(id); earthArmorReadyAt.remove(id);
         updateVoidAttributes(p);
         refreshAirFlight(p);
         giveAnomalyItem(p, d.anomaly);
@@ -725,13 +804,27 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onEarthArmorDeath(PlayerDeathEvent event) {
-        ArmorTransform transform = earthArmorTransforms.get(event.getEntity().getUniqueId());
+        UUID id = event.getEntity().getUniqueId();
+        ArmorTransform transform = earthArmorTransforms.get(id);
         if (transform == null) return;
-        org.bukkit.inventory.ItemStack[] original = transform.original();
+        org.bukkit.inventory.ItemStack[] updatedOriginal = Arrays.stream(transform.original())
+                .map(item -> item == null ? null : item.clone())
+                .toArray(org.bukkit.inventory.ItemStack[]::new);
+        org.bukkit.inventory.ItemStack[] equipped = event.getEntity().getInventory().getArmorContents();
+        for (int i = 0; i < Math.min(updatedOriginal.length, equipped.length); i++) {
+            if (updatedOriginal[i] == null) continue;
+            Material transformedType = netheriteForDiamond(updatedOriginal[i].getType());
+            if (transformedType != null && equipped[i] != null && equipped[i].getType() == transformedType)
+                updatedOriginal[i] = convertArmorPiece(equipped[i], updatedOriginal[i].getType());
+        }
+        earthArmorTransforms.put(id, new ArmorTransform(updatedOriginal, transform.expiresAt(), transform.transformedPieces()));
         Set<Material> transformedTypes = new HashSet<>();
-        Material[] diamond = {Material.DIAMOND_BOOTS,Material.DIAMOND_LEGGINGS,Material.DIAMOND_CHESTPLATE,Material.DIAMOND_HELMET};
-        Material[] netherite = {Material.NETHERITE_BOOTS,Material.NETHERITE_LEGGINGS,Material.NETHERITE_CHESTPLATE,Material.NETHERITE_HELMET};
-        for (int i=0;i<original.length;i++) if(original[i]!=null && original[i].getType()==diamond[i]) transformedTypes.add(netherite[i]);
+        for (org.bukkit.inventory.ItemStack item : updatedOriginal) {
+            if (item != null) {
+                Material type = netheriteForDiamond(item.getType());
+                if (type != null) transformedTypes.add(type);
+            }
+        }
         event.getDrops().removeIf(item -> transformedTypes.contains(item.getType()));
     }
 
@@ -770,7 +863,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (kd.kills >= s3 && kd.stage < 3) evolve(killer, 3);
                 else if (kd.kills >= s2 && kd.stage < 2) evolve(killer, 2);
                 if (kd.stage >= 2 && kd.anomaly.equals("VOID")) {
-                    double heal = Math.min(getConfig().getDouble("void.kill-heal", 8.0), Math.max(0, getConfig().getDouble("void.kill-heal-cap", 8.0)));
+                    double heal = Math.min(getConfig().getDouble("settings.void.kill-heal", 8.0), Math.max(0, getConfig().getDouble("settings.void.kill-heal-cap", 8.0)));
                     killer.setHealth(Math.min(killer.getMaxHealth(), killer.getHealth() + heal));
                     fx.voidKillHeal(killer.getLocation().add(0, 1, 0));
                 }
@@ -809,9 +902,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             PlayerData victimData = profile(victim.getUniqueId());
             if (victimData.anomaly.equals("LUCK") && attacker != null && !attacker.equals(victim)
                     && System.currentTimeMillis() >= luckyDodgeReadyAt.getOrDefault(victim.getUniqueId(), 0L)
-                    && Math.random() < Math.max(0.0, Math.min(1.0, getConfig().getDouble("luck.lucky-dodge-chance", .08)))) {
+                    && Math.random() < Math.max(0.0, Math.min(1.0, getConfig().getDouble("settings.luck.lucky-dodge-chance", .08)))) {
                 luckyDodgeReadyAt.put(victim.getUniqueId(), System.currentTimeMillis()
-                        + Math.max(1L, getConfig().getLong("luck.lucky-dodge-cooldown-seconds", 4L)) * 1000L);
+                        + Math.max(1L, getConfig().getLong("settings.luck.lucky-dodge-cooldown-seconds", 4L)) * 1000L);
                 e.setCancelled(true);
                 spawnParticle(Particle.END_ROD, victim.getLocation().add(0,1,0), 24,.55,.8,.55,.08);
                 spawnParticle(Particle.FIREWORK, victim.getLocation().add(0,1,0), 10,.35,.5,.35,.04);
@@ -819,7 +912,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 return;
             }
             if (victimData.anomaly.equals("NATURE") && attacker != null && !attacker.equals(victim)
-                    && Math.random() < Math.max(0.0, Math.min(1.0, getConfig().getDouble("nature.living-roots-chance", .20)))) {
+                    && Math.random() < Math.max(0.0, Math.min(1.0, getConfig().getDouble("settings.nature.living-roots-chance", .20)))) {
                 attacker.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS,40,1,true,false,true));
                 spawnParticle(Particle.CHERRY_LEAVES, attacker.getLocation().add(0,1,0),24,.5,.8,.5,.02);
                 spawnParticle(Particle.COMPOSTER, attacker.getLocation(),14,.4,.2,.4,.02);
@@ -830,7 +923,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if(stoneguardUntil.getOrDefault(victim.getUniqueId(),0L)>System.currentTimeMillis())e.setDamage(e.getDamage()*.45);
                 if(victimData.anomaly.equals("LIGHT")&&victimData.stage>=3)reversalStored.merge(victim.getUniqueId(),e.getDamage(),(x,y)->Math.min(getConfig().getDouble("settings.abilities.light.divine-reversal.storage-cap",24),x+y));
                 if (victimData.anomaly.equals("AIR") && victimData.stage >= 2 && e.getDamager() instanceof Projectile) {
-                    double reduction = Math.max(0, Math.min(.90, getConfig().getDouble("air.stage-2-projectile-reduction", .30)));
+                    double reduction = Math.max(0, Math.min(.90, getConfig().getDouble("settings.air.stage-2-projectile-reduction", .30)));
                     e.setDamage(e.getDamage() * (1.0 - reduction));
                     fx.airDeflect(victim.getLocation());
                 }
@@ -841,7 +934,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
                 PlayerData attackingData = profile(attacker.getUniqueId());
                 if (attackingData.anomaly.equals("VOLTAGE") && attackingData.stage >= 1) {
-                    int cap = Math.max(1, getConfig().getInt("voltage.combo-speed-max-stacks", 5));
+                    int cap = Math.max(1, getConfig().getInt("settings.voltage.combo-speed-max-stacks", 5));
                     attackingData.voltageHitStacks = Math.min(cap, attackingData.voltageHitStacks + 1);
                     updateVoidAttributes(attacker);
                     fx.comboHit(attacker.getLocation().add(0, 1, 0));
@@ -850,10 +943,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             if (victimData.anomaly.equals("VOLTAGE") && victimData.stage >= 2
                     && System.currentTimeMillis() >= victimData.shieldReadyAt
                     && !shieldProcessing.contains(victim.getUniqueId())) {
-                victimData.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
-                double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("voltage.arc-shield-reduction", .5)));
+                victimData.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("settings.voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
+                double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("settings.voltage.arc-shield-reduction", .5)));
                 e.setDamage(e.getDamage() * (1.0 - reduction));
-                double shock = Math.max(0, getConfig().getDouble("voltage.arc-shield-shock-damage", 2.0));
+                double shock = Math.max(0, getConfig().getDouble("settings.voltage.arc-shield-shock-damage", 2.0));
                 fx.arcShield(victim, victim.getLocation().add(0, 1, 0));
                 playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
                 if (attacker != null && shock > 0 && canAbilityTarget(victim, attacker)) {
@@ -863,47 +956,47 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
             }
         }
-        if (victim != null && profile(victim.getUniqueId()).anomaly.equals("EARTH")) {
-            Bukkit.getScheduler().runTask(this, () -> {
-                if (victim.isOnline() && !victim.isDead() && victim.getHealth() <= 4.0
-                        && !earthArmorTransforms.containsKey(victim.getUniqueId())
-                        && System.currentTimeMillis() >= earthArmorReadyAt.getOrDefault(victim.getUniqueId(), 0L))
-                    activateNetherforgedArmor(victim);
-            });
-        }
         if (attacker == null) return;
         PlayerData attackerData = profile(attacker.getUniqueId());
         if (attackerData.anomaly.equals("PYRO") && attackerData.stage >= 3
                 && e.getDamager() instanceof Player && victim != null
                 && canAbilityTarget(attacker, victim)
-                && Math.random() < Math.max(0.0, Math.min(1.0, getConfig().getDouble("pyro.burning-touch-chance", 0.25)))) {
-            int burnTicks = Math.max(1, getConfig().getInt("pyro.burning-touch-seconds", 3)) * 20;
+                && Math.random() < Math.max(0.0, Math.min(1.0, getConfig().getDouble("settings.pyro.burning-touch-chance", 0.25)))) {
+            int burnTicks = Math.max(1, getConfig().getInt("settings.pyro.burning-touch-seconds", 3)) * 20;
             victim.setFireTicks(Math.max(victim.getFireTicks(), burnTicks));
             fx.pyroIgnite(victim.getLocation().add(0, 1, 0));
         }
         if (attackerData.anomaly.equals("VOID") && attackerData.stage >= 3
-                && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("void.dark-matter-chance", .12)))) {
-            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("void.dark-matter-bonus-damage", 2.5)));
+                && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("settings.void.dark-matter-chance", .12)))) {
+            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("settings.void.dark-matter-bonus-damage", 2.5)));
             fx.darkMatter(victimEntity.getLocation());
         }
         if (abilityDamageCasters.contains(attacker.getUniqueId()) && attackerData.anomaly.equals("VOLTAGE") && attackerData.stage >= 3
-                && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("voltage.overload-chance", .15)))) {
-            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("voltage.overload-bonus-damage", 2.5)));
+                && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("settings.voltage.overload-chance", .15)))) {
+            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("settings.voltage.overload-bonus-damage", 2.5)));
             fx.overload(victimEntity.getLocation());
         }
         if (attackerData.anomaly.equals("LUCK") && attackerData.stage >= 2
-                && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("luck.lucky-break-chance", .15)))) {
-            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("luck.lucky-break-bonus-damage", 2.0)));
+                && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("settings.luck.lucky-break-chance", .15)))) {
+            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("settings.luck.lucky-break-bonus-damage", 2.0)));
             spawnDust(victimEntity.getLocation(), 18, .35, .45, .35, Color.fromRGB(255, 205, 65), 1.3f);
         }
         if (abilityDamageCasters.contains(attacker.getUniqueId()) && attackerData.anomaly.equals("LUCK") && attackerData.stage >= 3
-                && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("luck.sevens-favor-chance", .15)))) {
-            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("luck.sevens-favor-bonus-damage", 3.5)));
+                && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("settings.luck.sevens-favor-chance", .15)))) {
+            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("settings.luck.sevens-favor-bonus-damage", 3.5)));
             spawnParticle(Particle.FIREWORK, victimEntity.getLocation(), 24, .45, .6, .45, .08);
             spawnDust(victimEntity.getLocation(), 20, .4, .5, .4, Color.fromRGB(255, 190, 45), 1.6f);
             playSound(victimEntity.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, .65f, 1.9f);
         }
     }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEarthArmorDamageMonitor(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        if (!profile(player.getUniqueId()).anomaly.equals("EARTH")) return;
+        if (player.getHealth() - event.getFinalDamage() > 4.0) return;
+        Bukkit.getScheduler().runTask(this, () -> tryActivateNetherforgedArmor(player));
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onSecondDawn(org.bukkit.event.entity.EntityDamageEvent event) {
         if (event.isCancelled() || !(event.getEntity() instanceof Player player)) return;
@@ -932,9 +1025,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
         if (d.anomaly.equals("AIR") && e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.FALL) {
             e.setCancelled(true);
-            if (d.stage >= 2 && victim.getFallDistance() >= getConfig().getDouble("air.stage-2-landing-burst-min-fall", 5.0)) {
-                double radius = getConfig().getDouble("air.stage-2-landing-burst-radius", 4.0);
-                double push = finiteOr(getConfig().getDouble("air.stage-2-landing-burst-knockback", .85), .85);
+            if (d.stage >= 2 && victim.getFallDistance() >= getConfig().getDouble("settings.air.stage-2-landing-burst-min-fall", 5.0)) {
+                double radius = getConfig().getDouble("settings.air.stage-2-landing-burst-radius", 4.0);
+                double push = finiteOr(getConfig().getDouble("settings.air.stage-2-landing-burst-knockback", .85), .85);
                 Location center = victim.getLocation();
                 for (Player target : targetsAt(victim, center, radius)) {
                     Vector away = target.getLocation().toVector().subtract(center.toVector());
@@ -952,8 +1045,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
         if (!d.anomaly.equals("VOLTAGE") || d.stage < 2 || System.currentTimeMillis() < d.shieldReadyAt
                 || shieldProcessing.contains(victim.getUniqueId())) return;
-        d.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
-        double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("voltage.arc-shield-reduction", .5)));
+        d.shieldReadyAt = System.currentTimeMillis() + Math.max(1, getConfig().getLong("settings.voltage.arc-shield-cooldown-seconds", 18)) * 1000L;
+        double reduction = Math.max(0, Math.min(.95, getConfig().getDouble("settings.voltage.arc-shield-reduction", .5)));
         e.setDamage(e.getDamage() * (1.0 - reduction));
         fx.arcShield(victim, victim.getLocation().add(0, 1, 0));
         playSound(victim.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, .6f, 1.7f);
@@ -1968,7 +2061,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             player.setAllowFlight(false);
             return;
         }
-        long cooldown = Math.max(0L, getConfig().getLong("air.double-jump-cooldown-seconds", 2L)) * 1000L;
+        long cooldown = Math.max(0L, getConfig().getLong("settings.air.double-jump-cooldown-seconds", 2L)) * 1000L;
         airDoubleJumpCooldowns.put(id, now + cooldown);
         player.setAllowFlight(false);
         Vector forward = player.getLocation().getDirection().setY(0);
@@ -1980,11 +2073,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 || !Double.isFinite(forward.lengthSquared()) || forward.lengthSquared() < 0.0001) {
             forward = new Vector(0, 0, 1);
         }
-        forward.normalize().multiply(finiteOr(getConfig().getDouble("air.double-jump-forward-boost", 1.05), 1.05));
+        forward.normalize().multiply(finiteOr(getConfig().getDouble("settings.air.double-jump-forward-boost", 1.05), 1.05));
         Vector velocity = player.getVelocity();
         velocity.setX(forward.getX());
         velocity.setZ(forward.getZ());
-        velocity.setY(finiteOr(getConfig().getDouble("air.double-jump-vertical-boost", 0.68), 0.68));
+        velocity.setY(finiteOr(getConfig().getDouble("settings.air.double-jump-vertical-boost", 0.68), 0.68));
         player.setVelocity(velocity);
         Location at = player.getLocation();
         fx.airJump(at);
@@ -2017,7 +2110,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (hitTarget != null) {
                     Player target = hitTarget;
                     end = target.getLocation().add(0, 1, 0);
-                    if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20), 1.20));
+                    if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("settings.pyro.stage-2-damage-multiplier", 1.20), 1.20));
                     damage(player, target, amount);
                     target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
                 } else {
@@ -2037,7 +2130,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double radius = Math.max(1.0, finiteOr(getConfig().getDouble(path + ".radius", 5.0), 5.0));
                 double amount = finiteOr(getConfig().getDouble(path + ".damage", 18.0), 18.0);
                 int fireTicks = Math.max(0, Math.min(1200, getConfig().getInt(path + ".fire-ticks", 80)));
-                if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20), 1.20));
+                if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("settings.pyro.stage-2-damage-multiplier", 1.20), 1.20));
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, amount); target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
                 }
@@ -2056,7 +2149,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 double amount = finiteOr(getConfig().getDouble(path + ".damage", 28.0), 28.0);
                 double knockback = Math.max(0.0, Math.min(4.0, finiteOr(getConfig().getDouble(path + ".knockback", 1.0), 1.0)));
                 int fireTicks = Math.max(0, Math.min(1200, getConfig().getInt(path + ".fire-ticks", 100)));
-                if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("pyro.stage-2-damage-multiplier", 1.20), 1.20));
+                if (data.stage >= 2) amount *= Math.max(1.0, finiteOr(getConfig().getDouble("settings.pyro.stage-2-damage-multiplier", 1.20), 1.20));
                 for (Player target : targetsAt(player, center, radius)) {
                     damage(player, target, amount); target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
                     Vector away = target.getLocation().toVector().subtract(center.toVector());
@@ -2493,7 +2586,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 org.bukkit.scheduler.BukkitTask roll = rollTasks.remove(id);
                 if (roll != null) roll.cancel();
                 rollingPlayers.remove(id);
+                restoreNetherforgedArmor(target);
                 data.remove(id);
+                earthArmorReadyAt.remove(id); luckyDodgeReadyAt.remove(id); lightProtectionReadyAt.remove(id); secondDawnReadyAt.remove(id);
                 airDoubleJumpCooldowns.remove(id);
                 abilityDebounceNanos.remove(id);
                 anomalyDeathSlots.remove(id);
@@ -2507,7 +2602,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 saveAll();
                 tell(sender, "&aAnomaly progression reset for " + target.getName() + ". Inventory and unrelated player data were not changed.");
             }
-            case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long now=System.currentTimeMillis();long seconds=Math.max(0,Math.min((Long.MAX_VALUE-now)/1000L,Long.parseLong(args[2])));long end=now+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-collapse","void-step","void-domain","void-burst","void-burst-plus","singularity-burst","rift-walk","black-hole","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike","air-dash","gale-burst","tempest-slam")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
+            case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long now=System.currentTimeMillis();long seconds=Math.max(0,Math.min((Long.MAX_VALUE-now)/1000L,Long.parseLong(args[2])));long end=now+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-collapse","void-step","void-domain","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike","air-dash","gale-burst","tempest-slam","flame-burst","magma-eruption","meteor-crash","rimebrand","crystal-arsenal","glacial-cataclysm","stoneguard","faultline","titans-grasp","seed-of-ruin","verdant-sanctuary","apex-bloom","revelation","radiant-sanctuary","divine-reversal","loaded-shot","fates-gamble","jackpot")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
             case "ability"->{if(args.length<4){tell(sender,"&cUsage: /anomaly ability <player> <slot 1-3> <ability>");return true;}Player target=online(args[1]);if(target==null){tell(sender,"&cPlayer must be online.");return true;}int slot;try{slot=Integer.parseInt(args[2]);}catch(NumberFormatException ex){tell(sender,"&cSlot must be 1, 2, or 3.");return true;}if(slot<1||slot>3){tell(sender,"&cSlot must be 1, 2, or 3.");return true;}PlayerData td=profile(target.getUniqueId());if(slot==3&&td.stage<3){tell(sender,"&cSlot 3 is only available at Stage 3.");return true;}String chosen=args[3].toLowerCase(Locale.ROOT).replace('_','-');if(td.anomaly.isBlank()||!abilityAllowed(td.anomaly,chosen)){tell(sender,"&cThat ability does not belong to the target's Anomaly.");return true;}if(requiredStage(chosen)>td.stage){tell(sender,"&cThat ability requires Stage "+requiredStage(chosen)+".");return true;}td.abilitySlots.put(slot,chosen);saveAll();tell(sender,"&aSet "+target.getName()+" slot "+slot+" to "+chosen+". Slot 1=main-hand left, 2=main-hand right, 3=offhand right.");}
             case "reload"->{reloadConfig();getConfig().options().copyDefaults(true);saveConfig();registerRecipes();tell(sender,"&aConfiguration reloaded with missing values restored to defaults.");for(Player online:Bukkit.getOnlinePlayers()){updateVoidAttributes(online);refreshAirFlight(online);}}
             case "trader"->{if(args.length<2){tell(sender,"&cUsage: /anomaly trader <spawn|remove|respawn>");return true;}switch(args[1].toLowerCase(Locale.ROOT)){case "spawn"->{if(!(sender instanceof Player p)){tell(sender,"&cOnly a player can choose the Trader spawn location.");return true;}spawnTrader(p.getLocation());tell(sender,"&aAnomaly Trader spawned.");}case "remove"->{removeTrader();tell(sender,"&aAnomaly Trader removed. Its saved location is kept.");}case "respawn"->{if(traderLocation==null){tell(sender,"&cNo saved Trader location. Use /anomaly trader spawn first.");return true;}spawnTrader(traderLocation);tell(sender,"&aAnomaly Trader respawned.");}default->tell(sender,"&cUsage: /anomaly trader <spawn|remove|respawn>");}}
