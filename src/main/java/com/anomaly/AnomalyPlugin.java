@@ -254,7 +254,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private boolean isAnomalyItem(org.bukkit.inventory.ItemStack item) {
         if (item == null || !item.hasItemMeta()) return false;
         String kind = item.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
-        return kind != null && Set.of("ANOMALY_VOID", "ANOMALY_VOLTAGE", "ANOMALY_AIR", "ANOMALY_PYRO", "ANOMALY_FROST", "ANOMALY_EARTH", "ANOMALY_NATURE", "ANOMALY_LIGHT").contains(kind);
+        return kind != null && Set.of("ANOMALY_VOID", "ANOMALY_VOLTAGE", "ANOMALY_AIR", "ANOMALY_PYRO", "ANOMALY_FROST", "ANOMALY_EARTH", "ANOMALY_NATURE", "ANOMALY_LIGHT", "ANOMALY_LUCK").contains(kind);
     }
 
     private boolean isHoldingMatchingAnomaly(Player player, EquipmentSlot hand) {
@@ -1577,13 +1577,15 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "godstrike" -> {
                 double radius = Math.max(1.0, getConfig().getDouble("settings.abilities.voltage.godstrike.radius", 10.0));
                 int strikes = Math.max(1, Math.min(100, getConfig().getInt("settings.abilities.voltage.godstrike.strikes", 30)));
-                double strikeDamage = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 28.0));
+                double strikeDamage = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.damage", 3.0));
+                double targetDamageCap = Math.max(0.0, getConfig().getDouble("settings.abilities.voltage.godstrike.max-total-damage-per-target", 12.0));
                 if (!ready(p, d, a, getConfig().getInt("settings.abilities.voltage.godstrike.cooldown", 90))) return;
                 Location center = p.getLocation().clone();
                 tell(p, "&eGodstrike unleashed! Lightning barrage incoming.");
                 playSound(center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 1, 1);
                 fx.godstrikeCharge(center, radius);
 
+                Map<UUID, Double> damageByTarget = new HashMap<>();
                 new org.bukkit.scheduler.BukkitRunnable() {
                     int remaining = strikes;
                     @Override public void run() {
@@ -1603,7 +1605,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                             Player target = targets.get(ThreadLocalRandom.current().nextInt(targets.size()));
                             strikeAt = target.getLocation().clone();
                             center.getWorld().strikeLightningEffect(strikeAt);
-                            if (strikeDamage > 0) damage(p, target, strikeDamage);
+                            double alreadyDealt = damageByTarget.getOrDefault(target.getUniqueId(), 0.0);
+                            double allowed = Math.max(0.0, targetDamageCap - alreadyDealt);
+                            double applied = Math.min(strikeDamage, allowed);
+                            if (applied > 0.0) {
+                                damage(p, target, applied);
+                                damageByTarget.put(target.getUniqueId(), alreadyDealt + applied);
+                            }
                         } else {
                             Location currentCenter = p.getLocation();
                             double angle = ThreadLocalRandom.current().nextDouble(Math.PI * 2.0);
