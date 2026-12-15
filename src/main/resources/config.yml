@@ -70,6 +70,10 @@ settings:
   luck:
     lucky-dodge-chance: 0.08
     lucky-dodge-cooldown-seconds: 4
+    lucky-break-chance: 0.15
+    lucky-break-bonus-damage: 2.0
+    sevens-favor-chance: 0.15
+    sevens-favor-bonus-damage: 3.5
   voltage:
     combo-speed-per-hit: 0.02
     combo-speed-max-stacks: 5
