@@ -1416,7 +1416,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             for(int bounce=0;bounce<3&&current!=null;bounce++){
                 hit.add(current.getUniqueId()); Location from=p.getEyeLocation().clone(),to=current.getLocation().clone().add(0,1,0);
                 Vector line=to.toVector().subtract(from.toVector());double len=line.length();
-                if(len>.01){line.normalize();for(double step=0;step<len;step+=.35)spawnParticle(Particle.DUST,from.clone().add(line.clone().multiply(step)),1,0,0,0,0,new Particle.DustOptions(Color.fromRGB(255,195,55),1.35f));}
+                if(len>.01){line.normalize();for(double step=0;step<len;step+=.35)spawnDust(from.clone().add(line.clone().multiply(step)),1,0,0,0,Color.fromRGB(255,195,55),1.35f);}
                 spawnParticle(Particle.FIREWORK,to,18,.35,.45,.35,.05);spawnParticle(Particle.CRIT,to,12,.3,.4,.3,.1);
                 damage(p,current,getConfig().getDouble(path+".damage",7));
                 current=targetsAt(p,to,7).stream().filter(q->!hit.contains(q.getUniqueId())).min(Comparator.comparingDouble(q->q.getLocation().distanceSquared(to))).orElse(null);
