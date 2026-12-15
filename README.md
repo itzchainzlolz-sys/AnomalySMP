@@ -160,20 +160,25 @@ At Stage 3, VOLTAGE's main-hand right-click defaults to **Thunder Dash**. VOLTAG
   - Stage 2: Increased Anomaly ability damage.
   - Stage 3: Chance for direct attacks to ignite the target.
 - **FROST**
-  - Freeze immunity. Rimebrand marks a target and shatters after repeated hits.
+  - Freeze immunity. Frostbite marks and slows a target; repeated hits shatter the mark.
 - **EARTH**
   - 15% knockback resistance. Stoneguard provides its active defensive effect.
+  - Netherforged Armor transforms equipped diamond armor at 2 hearts or less for 60 seconds (120-second cooldown), then restores the original armor data.
 - **NATURE**
   - Regeneration while injured.
   - Living Roots: attackers have a chance to be briefly slowed and wrapped in leaf/vine particles when they hit the Nature wielder.
+- **LUCK**
+  - Loaded Shot: fires a golden shot that can ricochet through up to three enemies.
+  - Fate's Gamble: creates a golden roulette zone; each of its three random outcomes damages enemies.
+  - Jackpot: a rotating golden wheel effect calls repeated lightning hits and ends in a damaging shockwave.
+  - Lucky Dodge: an 8% chance to completely avoid an incoming player-caused hit, including melee, projectiles, and Anomaly ability damage; 4-second internal cooldown.
+  - Stage 2: Lucky Break gives attacks a 15% chance to deal bonus damage.
+  - Stage 3: Seven's Favor gives Anomaly ability hits a 15% chance to trigger extra damage and a golden burst.
 - **LIGHT**
   - Stage 1: Blindness immunity.
   - Stage 2: Solar Protection triggers Resistance when health falls to 5 hearts or less (60-second cooldown).
   - Stage 3: Second Dawn prevents a lethal hit, restores 2 hearts, and grants brief Resistance and Absorption (180-second cooldown).
   - Divine Nova also converts stored incoming damage into an absorption shield when activated.
-- **EARTH**
-  - 15% knockback resistance. Stoneguard provides its active defensive effect.
-  - Netherforged Armor automatically transforms equipped diamond armor into Netherite-looking gear at 2 hearts or less for 60 seconds (120-second cooldown). Original armor items are restored with their saved durability, enchantments, and item data.
 - **LUCK**
   - Lucky Dodge: an 8% chance to completely avoid an incoming player-caused hit, including melee, projectiles, and Anomaly ability damage; 4-second internal cooldown.
   - Stage 2: Lucky Break gives attacks a 15% chance to deal bonus damage.
