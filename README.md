@@ -82,7 +82,7 @@ Ability slot numbers always map to the inputs in the Controls table: **1 = main-
 
 ## Anomalies
 
-**LUCK is now included in the anomaly pool, reroll animation, admin assignment, and matching Anomaly item.** Its active abilities and passives are not implemented in this identity/roll-list update yet.
+**LUCK** is fully registered in the anomaly pool, roller, admin assignment, matching item, and ability system. Its abilities use vanilla particles and sounds; no new resource-pack model is required.
 
 The default slot assignments are shown below. Administrators can use `/anomaly ability` to assign another unlocked ability belonging to that Anomaly to a slot.
 
@@ -95,8 +95,8 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
 | **FROST** | Rimebrand | Crystal Arsenal | Glacial Cataclysm |
 | **EARTH** | Stoneguard | Faultline | Titan's Grasp |
 | **NATURE** | Seed of Ruin | Verdant Sanctuary | Apex Bloom |
-| **LIGHT** | Revelation | Radiant Sanctuary | Divine Reversal |
-| **LUCK** | Ability kit not added yet | Ability kit not added yet | Ability kit not added yet |
+| **LIGHT** | Solar Flash (Revelation) | Heaven's Judgment (Radiant Sanctuary) | Divine Nova (Divine Reversal) |
+| **LUCK** | Loaded Shot | Fate's Gamble | Jackpot |
 
 ### Ability behavior
 
@@ -119,7 +119,7 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
   - **Magma Eruption:** Erupts a damaging ring of magma and fire at the targeted location.
   - **Meteor Crash:** Creates a large fiery impact with damage, knockback, and burning.
 - **FROST**
-  - **Rimebrand:** Marks the targeted player; repeated hits build stacks until the mark shatters for damage.
+  - **Rimebrand:** Marks and immediately damages the targeted player; repeated hits build stacks until the mark shatters for additional damage.
   - **Crystal Arsenal:** Fires a sequence of tracking crystal shots at the targeted player.
   - **Glacial Cataclysm:** Creates a warning ring followed by seven icy impact zones.
 - **EARTH**
@@ -131,9 +131,9 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
   - **Verdant Sanctuary:** Heals the caster and mutually trusted allies in its radius, with an initial thorn pulse against enemies.
   - **Apex Bloom:** Repeatedly sends thorn strikes into enemies in range.
 - **LIGHT**
-  - **Revelation:** Reveals nearby enemies with Glowing and releases a light pulse.
-  - **Radiant Sanctuary:** Grants resistance to the caster and mutually trusted allies while releasing a damaging light pulse.
-  - **Divine Reversal:** Converts stored incoming damage into an absorption shield for the caster and allies, then reflects damage outward.
+  - **Solar Flash (Revelation):** Blinds and reveals nearby enemies, then detonates a focused golden flash.
+  - **Heaven's Judgment (Radiant Sanctuary):** Calls golden light pillars down onto enemies around the caster while granting Resistance to the caster and mutually trusted allies.
+  - **Divine Nova (Divine Reversal):** Converts stored incoming damage into an absorption shield for the caster and allies, then releases a large golden nova that damages enemies.
 
 Every ability damage application has a minimum base value of **2.0 health points (one heart)** before armor, Protection enchantments, and other damage reductions are applied. Stronger abilities retain their higher configured damage.
 
@@ -165,9 +165,19 @@ At Stage 3, VOLTAGE's main-hand right-click defaults to **Thunder Dash**. VOLTAG
   - 15% knockback resistance. Stoneguard provides its active defensive effect.
 - **NATURE**
   - Regeneration while injured.
+  - Living Roots: attackers have a chance to be briefly slowed and wrapped in leaf/vine particles when they hit the Nature wielder.
 - **LIGHT**
-  - Blindness immunity.
-  - Stage 3: Divine Reversal stores incoming damage up to its configured cap and converts stored damage into an absorption shield when activated.
+  - Stage 1: Blindness immunity.
+  - Stage 2: Solar Protection triggers Resistance when health falls to 5 hearts or less (60-second cooldown).
+  - Stage 3: Second Dawn prevents a lethal hit, restores 2 hearts, and grants brief Resistance and Absorption (180-second cooldown).
+  - Divine Nova also converts stored incoming damage into an absorption shield when activated.
+- **EARTH**
+  - 15% knockback resistance. Stoneguard provides its active defensive effect.
+  - Netherforged Armor automatically transforms equipped diamond armor into Netherite-looking gear at 2 hearts or less for 60 seconds (120-second cooldown). Original armor items are restored with their saved durability, enchantments, and item data.
+- **LUCK**
+  - Lucky Dodge: an 8% chance to completely avoid an incoming player-caused hit, including melee, projectiles, and Anomaly ability damage; 4-second internal cooldown.
+  - Stage 2: Fate's Gamble has three possible outcomes, and all deal damage.
+  - Stage 3: Jackpot calls repeated lightning hits and ends with a large golden shockwave.
 
 ## Progression and persistence
 
