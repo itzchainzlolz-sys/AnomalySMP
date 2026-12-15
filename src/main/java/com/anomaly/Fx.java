@@ -950,6 +950,29 @@ final class Fx {
         sound(c,Sound.BLOCK_AMETHYST_BLOCK_RESONATE,.6f,1.4f);
     }
 
+    void rimebrandFreeze(Location l) {
+        if (!ok(l)) return;
+        Location body = l.clone().add(0, 1.0, 0);
+        sphere(body, 1.0, 72, FROST, FROST_WHITE, 1.8f);
+        ring(body, 0.95, 40, 0, 0, FROST, FROST_WHITE, 1.7f);
+        puff(Particle.SNOWFLAKE, body, 85, 0.65, 0.9, 0.65, 0.12);
+        puff(Particle.END_ROD, body, 22, 0.35, 0.65, 0.35, 0.08);
+        sound(l, Sound.BLOCK_GLASS_PLACE, 0.9f, 0.65f);
+        sound(l, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 0.75f);
+    }
+
+    void rimebrandFreezeAura(Location l) {
+        if (!ok(l)) return;
+        Location body = l.clone().add(0, 1.0, 0);
+        ring(body, 0.82, 24, 0, 0, FROST, FROST_WHITE, 1.15f);
+        puff(Particle.SNOWFLAKE, body, 8, 0.32, 0.5, 0.32, 0.025);
+        for (int i = 0; i < 4; i++) {
+            double angle = System.currentTimeMillis() * 0.006 + i * Math.PI / 2.0;
+            Location shard = body.clone().add(Math.cos(angle) * 0.72, Math.sin(angle * 1.5) * 0.35, Math.sin(angle) * 0.72);
+            blend(shard, 2, 0, 0, 0, FROST, FROST_WHITE, 1.5f);
+        }
+    }
+
     void stoneguard(Location c) {
         if(!ok(c))return;
         Location body=c.clone().add(0,1,0);
