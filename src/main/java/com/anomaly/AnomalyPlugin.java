@@ -2574,7 +2574,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     case "cooldown" -> suggestions.addAll(List.of("0", "10", "30", "60"));
                 }
             } else if (args.length == 4 && sub.equals("ability")) {
-                Player target=online(args[1]); if(target!=null){PlayerData td=profile(target.getUniqueId());for(String ability:List.of("void-collapse","void-step","void-domain","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike","air-dash","gale-burst","tempest-slam","flame-burst","magma-eruption","meteor-crash","rimebrand","crystal-arsenal","glacial-cataclysm","stoneguard","faultline","titans-grasp","seed-of-ruin","verdant-sanctuary","apex-bloom","revelation","radiant-sanctuary","divine-reversal"))if(abilityAllowed(td.anomaly,ability)&&requiredStage(ability)<=td.stage)suggestions.add(ability);}
+                Player target=online(args[1]); if(target!=null){PlayerData td=profile(target.getUniqueId());for(String ability:List.of("void-collapse","void-step","void-domain","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike","air-dash","gale-burst","tempest-slam","flame-burst","magma-eruption","meteor-crash","rimebrand","crystal-arsenal","glacial-cataclysm","stoneguard","faultline","titans-grasp","seed-of-ruin","verdant-sanctuary","apex-bloom","revelation","radiant-sanctuary","divine-reversal","loaded-shot","fates-gamble","jackpot"))if(abilityAllowed(td.anomaly,ability)&&requiredStage(ability)<=td.stage)suggestions.add(ability);}
             }
         }
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
