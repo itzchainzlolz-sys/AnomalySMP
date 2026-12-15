@@ -119,9 +119,9 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
   - **Magma Eruption:** Erupts a damaging ring of magma and fire at the targeted location.
   - **Meteor Crash:** Creates a large fiery impact with damage, knockback, and burning.
 - **FROST**
-  - **Rimebrand:** Marks and immediately damages the targeted player; repeated hits build stacks until the mark shatters for additional damage.
-  - **Crystal Arsenal:** Fires a sequence of tracking crystal shots at the targeted player.
-  - **Glacial Cataclysm:** Creates a warning ring followed by seven icy impact zones.
+  - **Frostbite (Rimebrand):** Fires a chilling mark that damages and slows the targeted player; repeated hits build stacks until the mark shatters for additional damage.
+  - **Crystal Prison (Crystal Arsenal):** Fires tracking crystal shots that damage and briefly slow the target.
+  - **Absolute Zero (Glacial Cataclysm):** Creates a warning ring followed by seven icy impact zones that freeze and slow enemies caught in them.
 - **EARTH**
   - **Stoneguard:** Activates damage reduction and a close-range impact pulse.
   - **Faultline:** Sends a ground fissure forward, damaging each player it reaches once.
@@ -135,7 +135,7 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
   - **Heaven's Judgment (Radiant Sanctuary):** Calls golden light pillars down onto enemies around the caster while granting Resistance to the caster and mutually trusted allies.
   - **Divine Nova (Divine Reversal):** Converts stored incoming damage into an absorption shield for the caster and allies, then releases a large golden nova that damages enemies.
 
-Every ability damage application has a minimum base value of **2.0 health points (one heart)** before armor, Protection enchantments, and other damage reductions are applied. Stronger abilities retain their higher configured damage.
+Ability damage is scaled against the target's armor, armor toughness, Protection enchantments, and Resistance to aim for at least **1.5 hearts at Stage 1, 2 hearts at Stage 2, and 3 hearts at Stage 3** after those reductions. Stronger configured hits remain stronger; shields, absorption, invulnerability frames, and server-side combat plugins can still affect the final result.
 
 ### Additional VOLTAGE abilities
 
