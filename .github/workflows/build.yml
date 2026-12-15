@@ -1,7 +1,7 @@
 name: Build AnomalySMP
 on:
   push:
-    branches: [ main ]
+    branches: [ '**' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Build plugin
-        run: mvn --batch-mode --no-transfer-progress clean package
+        run: mvn --batch-mode clean package
       - name: Upload plugin JAR
         uses: actions/upload-artifact@v4
         with:
