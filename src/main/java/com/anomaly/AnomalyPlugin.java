@@ -73,6 +73,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private org.bukkit.scheduler.BukkitTask voidDomainBuildTask;
     private World voidDomainWorld;
     private int voidDomainMinX, voidDomainMaxX, voidDomainMinY, voidDomainMaxY, voidDomainMinZ, voidDomainMaxZ;
+    private Location voidDomainCenter;
+    private int voidDomainRadius;
     private final Map<UUID, org.bukkit.scheduler.BukkitTask> rollTasks = new HashMap<>();
     private final Fx fx = new Fx(this);
     private final ExecutorService storageExecutor = Executors.newSingleThreadExecutor(task -> { Thread thread = new Thread(task, "AnomalySMP-Storage"); thread.setDaemon(true); return thread; });
@@ -1457,12 +1459,19 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     private boolean createVoidDomain(Player caster) {
         World world = caster.getWorld();
-        Location origin = caster.getLocation().getBlock().getLocation();
-        int radius = Math.max(4, Math.min(8, getConfig().getInt("settings.abilities.void.void-domain.radius", 7)));
-        int height = Math.max(5, Math.min(16, getConfig().getInt("settings.abilities.void.void-domain.height", 9)));
-        int minX = origin.getBlockX() - radius, maxX = origin.getBlockX() + radius;
-        int minZ = origin.getBlockZ() - radius, maxZ = origin.getBlockZ() + radius;
-        int minY = origin.getBlockY() - 1, maxY = minY + height - 1;
+        Location blockOrigin = caster.getLocation().getBlock().getLocation();
+        int configuredRadius = Math.max(4, Math.min(8, getConfig().getInt("settings.abilities.void.void-domain.radius", 7)));
+        int configuredHeight = Math.max(5, Math.min(16, getConfig().getInt("settings.abilities.void.void-domain.height", 9)));
+        // A true sphere must fit vertically as well as horizontally. The height setting
+        // therefore caps the sphere's radius instead of stretching it into an ellipsoid.
+        int radius = Math.max(2, Math.min(configuredRadius, (configuredHeight - 1) / 2));
+        double centerX = blockOrigin.getBlockX() + 0.5;
+        double centerY = blockOrigin.getBlockY() + 0.5;
+        double centerZ = blockOrigin.getBlockZ() + 0.5;
+        Location center = new Location(world, centerX, centerY, centerZ);
+        int minX = blockOrigin.getBlockX() - radius, maxX = blockOrigin.getBlockX() + radius;
+        int minY = blockOrigin.getBlockY() - radius, maxY = blockOrigin.getBlockY() + radius;
+        int minZ = blockOrigin.getBlockZ() - radius, maxZ = blockOrigin.getBlockZ() + radius;
         if (minY < world.getMinHeight() || maxY >= world.getMaxHeight()
                 || !world.getWorldBorder().isInside(new Location(world, minX, minY, minZ))
                 || !world.getWorldBorder().isInside(new Location(world, maxX, maxY, maxZ))) {
@@ -1480,16 +1489,17 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
         voidDomainSealed = false;
         voidDomainWorld = world;
+        voidDomainCenter = center;
+        voidDomainRadius = radius;
         voidDomainMinX = minX; voidDomainMaxX = maxX;
         voidDomainMinY = minY; voidDomainMaxY = maxY;
         voidDomainMinZ = minZ; voidDomainMaxZ = maxZ;
 
-        // Snapshot every boundary block before changing any of them.
+        // Snapshot only the spherical shell. The inside remains open and walkable.
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
-                    boolean boundary = x == minX || x == maxX || z == minZ || z == maxZ || y == minY || y == maxY;
-                    if (!boundary) continue;
+                    if (!isVoidSphereShell(x, y, z, centerX, centerY, centerZ, radius)) continue;
                     org.bukkit.block.Block block = world.getBlockAt(x, y, z);
                     BlockState original = block.getState();
                     if (original instanceof org.bukkit.block.TileState) {
@@ -1497,6 +1507,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                         voidDomainOriginalBlocks.clear();
                         voidDomainProtectedBlocks.clear();
                         voidDomainWorld = null;
+                        voidDomainCenter = null;
                         return false;
                     }
                     String key = domainBlockKey(block);
@@ -1510,26 +1521,18 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             voidDomainOriginalBlocks.clear();
             voidDomainProtectedBlocks.clear();
             voidDomainWorld = null;
+            voidDomainCenter = null;
             return false;
         }
         voidDomainActive = true;
         voidDomainCasterId = caster.getUniqueId();
 
-        tell(caster, "&dVoid Domain forming! Escape before the roof closes!");
-        playSound(origin, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1.0f, 0.55f);
-        fx.domainStart(origin, radius);
+        tell(caster, "&dVoid Domain forming! Escape before the sphere closes!");
+        playSound(center, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1.0f, 0.55f);
+        fx.domainStart(center, radius);
 
-        // The floor appears first, then the side walls rise layer by layer.
-        for (int x = minX; x <= maxX; x++) {
-            for (int z = minZ; z <= maxZ; z++) {
-                if (x == minX || x == maxX || z == minZ || z == maxZ || (x > minX && x < maxX && z > minZ && z < maxZ)) {
-                    world.getBlockAt(x, minY, z).setType(Material.BLACK_CONCRETE, false);
-                }
-            }
-        }
-
-        final int wallLayers = maxY - minY - 1;
         final int[] layer = {0};
+        final int diameter = radius * 2 + 1;
         voidDomainBuildTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
             if (!voidDomainActive || !caster.isOnline()) {
                 if (voidDomainBuildTask != null) voidDomainBuildTask.cancel();
@@ -1537,29 +1540,21 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 restoreVoidDomain();
                 return;
             }
-            if (layer[0] < wallLayers) {
-                int y = minY + 1 + layer[0];
+            if (layer[0] < diameter) {
+                int y = minY + layer[0];
                 for (int x = minX; x <= maxX; x++) {
-                    world.getBlockAt(x, y, minZ).setType(Material.BLACK_CONCRETE, false);
-                    world.getBlockAt(x, y, maxZ).setType(Material.BLACK_CONCRETE, false);
+                    for (int z = minZ; z <= maxZ; z++) {
+                        if (isVoidSphereShell(x, y, z, centerX, centerY, centerZ, radius))
+                            world.getBlockAt(x, y, z).setType(Material.BLACK_CONCRETE, false);
+                    }
                 }
-                for (int z = minZ + 1; z < maxZ; z++) {
-                    world.getBlockAt(minX, y, z).setType(Material.BLACK_CONCRETE, false);
-                    world.getBlockAt(maxX, y, z).setType(Material.BLACK_CONCRETE, false);
-                }
-                fx.domainLayer(world, minX, maxX, minZ, maxZ, y);
+                fx.domainSphereLayer(world, centerX, centerY, centerZ, radius, y);
                 layer[0]++;
                 return;
             }
 
-            // The roof is the final piece. Until this moment, players can escape.
-            for (int x = minX; x <= maxX; x++) {
-                for (int z = minZ; z <= maxZ; z++) {
-                    world.getBlockAt(x, maxY, z).setType(Material.BLACK_CONCRETE, false);
-                }
-            }
             voidDomainSealed = true;
-            fx.domainSeal(new Location(world, (minX + maxX) / 2.0 + 0.5, minY + 1, (minZ + maxZ) / 2.0 + 0.5));
+            fx.domainSeal(center);
             if (voidDomainBuildTask != null) voidDomainBuildTask.cancel();
             voidDomainBuildTask = null;
             tell(caster, "&5Void Domain sealed! Enemies inside are trapped for 20 seconds.");
@@ -1575,6 +1570,16 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         return true;
     }
 
+    private boolean isVoidSphereShell(int x, int y, int z, double centerX, double centerY, double centerZ, int radius) {
+        double dx = (x + 0.5) - centerX;
+        double dy = (y + 0.5) - centerY;
+        double dz = (z + 0.5) - centerZ;
+        double distanceSquared = dx * dx + dy * dy + dz * dz;
+        double outer = radius + 0.78;
+        double inner = Math.max(0.0, radius - 0.78);
+        return distanceSquared <= outer * outer && distanceSquared >= inner * inner;
+    }
+
     private boolean canVoidDomainTrap(Player player) {
         if (player == null || voidDomainCasterId == null || player.getGameMode() == GameMode.CREATIVE
                 || player.getGameMode() == GameMode.SPECTATOR || player.getUniqueId().equals(voidDomainCasterId))
@@ -1583,10 +1588,9 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     private boolean isInsideVoidDomain(Location location) {
-        return location != null && voidDomainWorld != null && voidDomainWorld.equals(location.getWorld())
-                && location.getBlockX() > voidDomainMinX && location.getBlockX() < voidDomainMaxX
-                && location.getBlockY() > voidDomainMinY && location.getBlockY() < voidDomainMaxY
-                && location.getBlockZ() > voidDomainMinZ && location.getBlockZ() < voidDomainMaxZ;
+        if (location == null || voidDomainWorld == null || voidDomainCenter == null
+                || !voidDomainWorld.equals(location.getWorld())) return false;
+        return location.distanceSquared(voidDomainCenter) < Math.pow(Math.max(0.5, voidDomainRadius - 0.25), 2);
     }
 
     private void restoreVoidDomain() {
@@ -1611,6 +1615,8 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         voidDomainActive = false;
         voidDomainSealed = false;
         voidDomainWorld = null;
+        voidDomainCenter = null;
+        voidDomainRadius = 0;
         voidDomainCasterId = null;
         if (wasActive) {
             for (Player player : Bukkit.getOnlinePlayers()) {
