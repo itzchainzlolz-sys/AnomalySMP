@@ -179,11 +179,6 @@ At Stage 3, VOLTAGE's main-hand right-click defaults to **Thunder Dash**. VOLTAG
   - Stage 2: Solar Protection triggers Resistance when health falls to 5 hearts or less (60-second cooldown).
   - Stage 3: Second Dawn prevents a lethal hit, restores 2 hearts, and grants brief Resistance and Absorption (180-second cooldown).
   - Divine Nova also converts stored incoming damage into an absorption shield when activated.
-- **LUCK**
-  - Lucky Dodge: an 8% chance to completely avoid an incoming player-caused hit, including melee, projectiles, and Anomaly ability damage; 4-second internal cooldown.
-  - Stage 2: Lucky Break gives attacks a 15% chance to deal bonus damage.
-  - Stage 3: Seven's Favor gives Anomaly ability hits a 15% chance to trigger extra damage and a golden burst.
-  - Jackpot calls repeated lightning hits and ends with a large golden shockwave.
 
 ## Progression and persistence
 
