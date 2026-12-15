@@ -863,6 +863,14 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 }
             }
         }
+        if (victim != null && profile(victim.getUniqueId()).anomaly.equals("EARTH")) {
+            Bukkit.getScheduler().runTask(this, () -> {
+                if (victim.isOnline() && !victim.isDead() && victim.getHealth() <= 4.0
+                        && !earthArmorTransforms.containsKey(victim.getUniqueId())
+                        && System.currentTimeMillis() >= earthArmorReadyAt.getOrDefault(victim.getUniqueId(), 0L))
+                    activateNetherforgedArmor(victim);
+            });
+        }
         if (attacker == null) return;
         PlayerData attackerData = profile(attacker.getUniqueId());
         if (attackerData.anomaly.equals("PYRO") && attackerData.stage >= 3
