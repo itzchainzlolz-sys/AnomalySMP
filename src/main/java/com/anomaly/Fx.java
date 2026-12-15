@@ -225,24 +225,42 @@ final class Fx {
     // ------------------------------------------------------------------
 
     private static Color themePrimary(String anomaly) {
-        if ("VOID".equals(anomaly)) return VOID_LIGHT;
-        if ("AIR".equals(anomaly)) return AIR_WHITE;
-        if ("PYRO".equals(anomaly)) return PYRO_ORANGE;
-        return VOLT_BLUE;
+        return switch (anomaly) {
+            case "VOID" -> VOID_LIGHT;
+            case "AIR" -> AIR_WHITE;
+            case "PYRO" -> PYRO_ORANGE;
+            case "FROST" -> FROST;
+            case "EARTH" -> EARTH;
+            case "NATURE" -> NATURE;
+            case "LIGHT" -> LIGHT;
+            default -> VOLT_BLUE;
+        };
     }
 
     private static Color themeSecondary(String anomaly) {
-        if ("VOID".equals(anomaly)) return VOID_DARK;
-        if ("AIR".equals(anomaly)) return AIR_SKY;
-        if ("PYRO".equals(anomaly)) return PYRO_GOLD;
-        return VOLT_YELLOW;
+        return switch (anomaly) {
+            case "VOID" -> VOID_DARK;
+            case "AIR" -> AIR_SKY;
+            case "PYRO" -> PYRO_GOLD;
+            case "FROST" -> Color.fromRGB(225, 250, 255);
+            case "EARTH" -> Color.fromRGB(225, 175, 105);
+            case "NATURE" -> Color.fromRGB(185, 255, 135);
+            case "LIGHT" -> Color.fromRGB(255, 255, 245);
+            default -> VOLT_YELLOW;
+        };
     }
 
     private static Particle themeParticle(String anomaly) {
-        if ("VOID".equals(anomaly)) return Particle.REVERSE_PORTAL;
-        if ("AIR".equals(anomaly)) return Particle.CLOUD;
-        if ("PYRO".equals(anomaly)) return Particle.FLAME;
-        return Particle.ELECTRIC_SPARK;
+        return switch (anomaly) {
+            case "VOID" -> Particle.REVERSE_PORTAL;
+            case "AIR" -> Particle.CLOUD;
+            case "PYRO" -> Particle.FLAME;
+            case "FROST" -> Particle.SNOWFLAKE;
+            case "EARTH" -> Particle.BLOCK;
+            case "NATURE" -> Particle.HAPPY_VILLAGER;
+            case "LIGHT" -> Particle.END_ROD;
+            default -> Particle.ELECTRIC_SPARK;
+        };
     }
 
     // ------------------------------------------------------------------
