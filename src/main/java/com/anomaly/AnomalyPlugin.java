@@ -110,6 +110,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         int voltageHitStacks = 0;
         boolean pendingReroll = false;
         int lightningShotsUsed = 0;
+        long maceCooldownUntil = 0L;
         final Map<Integer, String> abilitySlots = new HashMap<>();
     }
 
@@ -896,6 +897,28 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         data.abilityCooldowns.remove(ability);
         saveAll();
     }
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onMaceCooldownDamage(EntityDamageByEntityEvent e) {
+        if (!getConfig().getBoolean("settings.pvp.mace-cooldown-enabled", true)) return;
+        if (!(e.getDamager() instanceof Player attacker) || !(e.getEntity() instanceof Player)) return;
+        if (attacker.getInventory().getItemInMainHand().getType() != Material.MACE) return;
+
+        PlayerData attackerData = profile(attacker.getUniqueId());
+        long now = System.currentTimeMillis();
+        long remaining = attackerData.maceCooldownUntil - now;
+        if (remaining > 0L) {
+            e.setCancelled(true);
+            attacker.sendActionBar(Component.text(ChatColor.RED + "Mace cooldown: " + ((remaining + 999L) / 1000L) + "s"));
+            return;
+        }
+
+        long cooldownSeconds = Math.max(1L, Math.min(3600L,
+                getConfig().getLong("settings.pvp.mace-cooldown-seconds", 60L)));
+        attackerData.maceCooldownUntil = now + cooldownSeconds * 1000L;
+        attacker.sendActionBar(Component.text(ChatColor.GREEN + "Mace cooldown started: " + cooldownSeconds + "s"));
+        saveAll();
+    }
+
     @EventHandler public void onDamage(EntityDamageByEntityEvent e) {
         if (e.isCancelled() || !(e.getEntity() instanceof LivingEntity victimEntity)) return;
         Player victim = victimEntity instanceof Player player ? player : null;
@@ -2454,7 +2477,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private void loadData() {
         if(!dataFile.exists())return;YamlConfiguration y=YamlConfiguration.loadConfiguration(dataFile);
         for(String key:y.getKeys(false))try{UUID id=UUID.fromString(key);PlayerData d=new PlayerData();String path=key+".";
-            d.anomaly=Objects.toString(y.getString(path+"anomaly",""),"");d.stage=Math.max(1,Math.min(3,y.getInt(path+"stage",1)));d.kills=Math.max(0,y.getInt(path+"kills",0));d.deaths=Math.max(0,y.getInt(path+"deaths",0));d.pendingReroll=y.getBoolean(path+"pending-reroll",false);d.lastRequest=Math.max(0L,y.getLong(path+"last-request",0L));d.lightningShotsUsed=Math.max(0,y.getInt(path+"lightning-shots-used",0));
+            d.anomaly=Objects.toString(y.getString(path+"anomaly",""),"");d.stage=Math.max(1,Math.min(3,y.getInt(path+"stage",1)));d.kills=Math.max(0,y.getInt(path+"kills",0));d.deaths=Math.max(0,y.getInt(path+"deaths",0));d.pendingReroll=y.getBoolean(path+"pending-reroll",false);d.lastRequest=Math.max(0L,y.getLong(path+"last-request",0L));d.lightningShotsUsed=Math.max(0,y.getInt(path+"lightning-shots-used",0));d.maceCooldownUntil=Math.max(0L,y.getLong(path+"mace-cooldown-until",0L));
             ConfigurationSection cds=y.getConfigurationSection(path+"cooldowns");if(cds!=null)for(String s:cds.getKeys(false)){long until=cds.getLong(s,0L);if(until>0L)d.abilityCooldowns.put(s,until);}
             ConfigurationSection slots=y.getConfigurationSection(path+"ability-slots");if(slots!=null)for(String slot:slots.getKeys(false))try{int n=Integer.parseInt(slot);String ability=slots.getString(slot);if(n>=1&&n<=3&&ability!=null&&abilityAllowed(d.anomaly,ability))d.abilitySlots.put(n,ability);}catch(NumberFormatException ignored){}
             data.put(id,d);}catch(IllegalArgumentException ignored){}
@@ -2543,7 +2566,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             String path = entry.getKey().toString(); PlayerData d = entry.getValue();
             snapshot.set(path + ".anomaly", d.anomaly); snapshot.set(path + ".stage", d.stage);
             snapshot.set(path + ".kills", d.kills); snapshot.set(path + ".deaths", d.deaths);
-            snapshot.set(path + ".pending-reroll", d.pendingReroll); snapshot.set(path + ".last-request", d.lastRequest); snapshot.set(path + ".lightning-shots-used", d.lightningShotsUsed);
+            snapshot.set(path + ".pending-reroll", d.pendingReroll); snapshot.set(path + ".last-request", d.lastRequest); snapshot.set(path + ".lightning-shots-used", d.lightningShotsUsed); if (d.maceCooldownUntil > 0L) snapshot.set(path + ".mace-cooldown-until", d.maceCooldownUntil);
             for (var cooldown : d.abilityCooldowns.entrySet()) if (cooldown.getValue() > 0L) snapshot.set(path + ".cooldowns." + cooldown.getKey(), cooldown.getValue());
             for (var ability : d.abilitySlots.entrySet()) snapshot.set(path + ".ability-slots." + ability.getKey(), ability.getValue());
         }
@@ -2569,7 +2592,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     }
 
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args) {
-        if(args.length==0){tell(sender,"&d/anomaly roll, trust <player>, abilities, progress, give, setstage, upgrader, rerolltoken, cooldown, reset, trader, reload");return true;}
+        if(args.length==0){tell(sender,"&d/anomaly roll, trust <player>, abilities, progress, give, setstage, upgrader, rerolltoken, cooldown, macecooldown <on|off>, reset, trader, reload");return true;}
         String sub=args[0].toLowerCase(Locale.ROOT);
         if(sub.equals("trust")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;trustCommand(p,args);return true;}
         if(sub.equals("abilities")){if(!(sender instanceof Player p)){tell(sender,"&cPlayers only.");return true;}if(!canUse(p))return true;PlayerData d=profile(p.getUniqueId());tell(p,"&dAnomaly: &f"+d.anomaly+" &7| Stage "+d.stage+" | Kills "+d.kills+" | Deaths "+d.deaths);tell(p,"&dSlot 1 — Main-hand Left Click: &f"+Objects.toString(abilityForInput(d,"left"),"Locked"));tell(p,"&dSlot 2 — Main-hand Right Click: &f"+Objects.toString(abilityForInput(d,"right"),"Locked"));tell(p,"&dSlot 3 — Offhand Right Click (Stage 3): &f"+Objects.toString(abilityForInput(d,"offhand"),"Locked"));tell(p,"&7Put your Anomaly item in your offhand with F or by clicking the offhand slot.");return true;}
@@ -2606,6 +2629,18 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 refreshAirFlight(target);
                 saveAll();
                 tell(sender, "&aAnomaly progression reset for " + target.getName() + ". Inventory and unrelated player data were not changed.");
+            }
+            case "macecooldown" -> {
+                if (args.length < 2 || !(args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("off"))) {
+                    tell(sender, "&cUsage: /anomaly macecooldown <on|off>");
+                    return true;
+                }
+                boolean enabled = args[1].equalsIgnoreCase("on");
+                getConfig().set("settings.pvp.mace-cooldown-enabled", enabled);
+                saveConfig();
+                tell(sender, enabled
+                        ? "&aMace cooldown enabled. Player-vs-player mace hits now trigger a 60-second cooldown."
+                        : "&cMace cooldown disabled. Maces can be used without the plugin cooldown.");
             }
             case "cooldown"->{if(args.length<3){tell(sender,"&cUsage: /anomaly cooldown <player> <seconds>");return true;}Player t=online(args[1]);if(t==null){tell(sender,"&cPlayer must be online.");return true;}try{long now=System.currentTimeMillis();long seconds=Math.max(0,Math.min((Long.MAX_VALUE-now)/1000L,Long.parseLong(args[2])));long end=now+seconds*1000L;PlayerData d=profile(t.getUniqueId());for(String k:List.of("void-collapse","void-step","void-domain","lightning-strike","lightning-strike-plus","flash-dash","thunderstorm","thunder-dash","godstrike","air-dash","gale-burst","tempest-slam","flame-burst","magma-eruption","meteor-crash","rimebrand","crystal-arsenal","glacial-cataclysm","stoneguard","faultline","titans-grasp","seed-of-ruin","verdant-sanctuary","apex-bloom","revelation","radiant-sanctuary","divine-reversal","loaded-shot","fates-gamble","jackpot")){if(seconds==0)d.abilityCooldowns.remove(k);else d.abilityCooldowns.put(k,end);}saveAll();tell(sender,seconds==0?"&aAll ability cooldowns reset.":"&aAll ability cooldowns set to "+seconds+" seconds.");}catch(NumberFormatException ex){tell(sender,"&cSeconds must be a number.");}}
             case "ability"->{if(args.length<4){tell(sender,"&cUsage: /anomaly ability <player> <slot 1-3> <ability>");return true;}Player target=online(args[1]);if(target==null){tell(sender,"&cPlayer must be online.");return true;}int slot;try{slot=Integer.parseInt(args[2]);}catch(NumberFormatException ex){tell(sender,"&cSlot must be 1, 2, or 3.");return true;}if(slot<1||slot>3){tell(sender,"&cSlot must be 1, 2, or 3.");return true;}PlayerData td=profile(target.getUniqueId());if(slot==3&&td.stage<3){tell(sender,"&cSlot 3 is only available at Stage 3.");return true;}String chosen=args[3].toLowerCase(Locale.ROOT).replace('_','-');if(td.anomaly.isBlank()||!abilityAllowed(td.anomaly,chosen)){tell(sender,"&cThat ability does not belong to the target's Anomaly.");return true;}if(requiredStage(chosen)>td.stage){tell(sender,"&cThat ability requires Stage "+requiredStage(chosen)+".");return true;}td.abilitySlots.put(slot,chosen);saveAll();tell(sender,"&aSet "+target.getName()+" slot "+slot+" to "+chosen+". Slot 1=main-hand left, 2=main-hand right, 3=offhand right.");}
@@ -2706,12 +2741,13 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (args.length == 1) {
             suggestions.addAll(List.of("roll", "rollall", "abilities", "progress", "trust",
                     "give", "random", "setstage", "upgrader", "rerolltoken", "cooldown", "reset", "giveitem", "ability",
-                    "trader", "reload"));
+                    "trader", "macecooldown", "reload"));
         } else {
             String sub = args[0].toLowerCase(Locale.ROOT);
             if (args.length == 2) {
                 switch (sub) {
                     case "trader" -> suggestions.addAll(List.of("spawn", "remove", "respawn"));
+                    case "macecooldown" -> suggestions.addAll(List.of("on", "off"));
                     case "trust" -> { suggestions.addAll(List.of("accept", "deny", "remove", "list", "requests")); Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName())); }
                     case "give", "random", "setstage", "upgrader", "rerolltoken", "cooldown", "reset", "giveitem", "ability" ->
                             Bukkit.getOnlinePlayers().forEach(p -> suggestions.add(p.getName()));
