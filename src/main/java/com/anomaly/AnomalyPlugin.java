@@ -442,7 +442,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 if (!player.isOnline() || ticks++ >= 40) { cancel(); return; }
                 Location center = player.getLocation();
                 double rotation = ticks * 0.22;
-                String[] orbitAnomalies = {"VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT"};
+                String[] orbitAnomalies = {"VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT", "LUCK"};
                 for (int anomalyIndex = 0; anomalyIndex < orbitAnomalies.length; anomalyIndex++) {
                     String anomaly = orbitAnomalies[anomalyIndex];
                     double phase = rotation + anomalyIndex * (Math.PI * 2.0 / orbitAnomalies.length);
@@ -980,6 +980,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             case "ANOMALY_EARTH" -> "earth_anomaly";
             case "ANOMALY_NATURE" -> "nature_anomaly";
             case "ANOMALY_LIGHT" -> "light_anomaly";
+            // LUCK intentionally uses the vanilla Anomaly item appearance; no new pack model is required.
             case "REROLL" -> "reroll_token";
             case "UPGRADER_2" -> "stage_2_upgrader";
             case "UPGRADER_3" -> "stage_3_upgrader";
@@ -994,7 +995,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         Material material = kind.startsWith("ANOMALY_") || kind.equals("REROLL") ? Material.AMETHYST_SHARD : Material.NETHER_STAR;
         org.bukkit.inventory.ItemStack item = new org.bukkit.inventory.ItemStack(material);
         var meta = item.getItemMeta();
-        String name = switch (kind) { case "ANOMALY_VOID" -> "&5&lVOID Anomaly"; case "ANOMALY_VOLTAGE" -> "&e&lVOLTAGE Anomaly"; case "ANOMALY_AIR" -> "&b&lAIR Anomaly"; case "ANOMALY_PYRO" -> "&c&lPYRO Anomaly"; case "ANOMALY_FROST" -> "&b&lFROST Anomaly"; case "ANOMALY_EARTH" -> "&6&lEARTH Anomaly"; case "ANOMALY_NATURE" -> "&a&lNATURE Anomaly"; case "ANOMALY_LIGHT" -> "&e&lLIGHT Anomaly"; case "REROLL" -> "&5Anomaly Reroll Token"; case "UPGRADER_2" -> "&dStage 2 Anomaly Upgrader"; case "UPGRADER_3" -> "&5Stage 3 Anomaly Upgrader"; case "FRAGMENT" -> "&dAnomaly Fragment"; case "CRYSTAL" -> "&5Void Crystal"; default -> "&6Ancient Core"; };
+        String name = switch (kind) { case "ANOMALY_VOID" -> "&5&lVOID Anomaly"; case "ANOMALY_VOLTAGE" -> "&e&lVOLTAGE Anomaly"; case "ANOMALY_AIR" -> "&b&lAIR Anomaly"; case "ANOMALY_PYRO" -> "&c&lPYRO Anomaly"; case "ANOMALY_FROST" -> "&b&lFROST Anomaly"; case "ANOMALY_EARTH" -> "&6&lEARTH Anomaly"; case "ANOMALY_NATURE" -> "&a&lNATURE Anomaly"; case "ANOMALY_LIGHT" -> "&e&lLIGHT Anomaly"; case "ANOMALY_LUCK" -> "&6&lLUCK Anomaly"; case "REROLL" -> "&5Anomaly Reroll Token"; case "UPGRADER_2" -> "&dStage 2 Anomaly Upgrader"; case "UPGRADER_3" -> "&5Stage 3 Anomaly Upgrader"; case "FRAGMENT" -> "&dAnomaly Fragment"; case "CRYSTAL" -> "&5Void Crystal"; default -> "&6Ancient Core"; };
         meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
         String model = resourcePackModel(kind);
         if (model != null) meta.setItemModel(new NamespacedKey("anomalysmp", model));
