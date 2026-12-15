@@ -130,6 +130,10 @@ The default slot assignments are shown below. Administrators can use `/anomaly a
   - **Seed of Ruin:** Sends repeated thorn strikes into enemies in the targeted area.
   - **Verdant Sanctuary:** Heals the caster and mutually trusted allies in its radius, with an initial thorn pulse against enemies.
   - **Apex Bloom:** Repeatedly sends thorn strikes into enemies in range.
+- **LUCK**
+  - **Loaded Shot:** Fires a golden projectile effect that ricochets between up to three nearby enemies.
+  - **Fate's Gamble:** Creates a golden roulette zone; one of three random outcomes activates, and every outcome damages enemies.
+  - **Jackpot:** Forms a large golden wheel effect, calls repeated lightning hits, and finishes with a damaging golden shockwave.
 - **LIGHT**
   - **Solar Flash (Revelation):** Blinds and reveals nearby enemies, then detonates a focused golden flash.
   - **Heaven's Judgment (Radiant Sanctuary):** Calls golden light pillars down onto enemies around the caster while granting Resistance to the caster and mutually trusted allies.
