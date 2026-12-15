@@ -1368,11 +1368,35 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 .filter(target -> canAbilityTarget(caster, target) && target.getWorld().equals(center.getWorld())
                         && target.getLocation().distanceSquared(center) <= squared).toList();
     }
+    private double minimumPvpAbilityDamage(Player caster, Player target) {
+        PlayerData data = profile(caster.getUniqueId());
+        // Minimum post-mitigation hit: Stage 1 = 1.5 hearts, Stage 2 = 2 hearts, Stage 3 = 3 hearts.
+        double desiredHealthDamage = data.stage >= 3 ? 6.0 : data.stage == 2 ? 4.0 : 3.0;
+        var armorAttribute = target.getAttribute(Attribute.ARMOR);
+        var toughnessAttribute = target.getAttribute(Attribute.ARMOR_TOUGHNESS);
+        double armor = armorAttribute == null ? 0.0 : Math.max(0.0, armorAttribute.getValue());
+        double toughness = toughnessAttribute == null ? 0.0 : Math.max(0.0, toughnessAttribute.getValue());
+        int protection = 0;
+        for (org.bukkit.inventory.ItemStack piece : target.getInventory().getArmorContents())
+            if (piece != null) protection += piece.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.PROTECTION) * 4;
+        double enchantFactor = 1.0 - Math.min(20, protection) * 0.04;
+        double resistanceFactor = 1.0;
+        var resistance = target.getPotionEffect(org.bukkit.potion.PotionEffectType.RESISTANCE);
+        if (resistance != null) resistanceFactor = Math.max(0.0, 1.0 - 0.20 * (resistance.getAmplifier() + 1));
+        double required = desiredHealthDamage / Math.max(0.01, enchantFactor * resistanceFactor);
+        for (int i = 0; i < 8; i++) {
+            double effectiveArmor = Math.min(20.0, Math.max(armor / 5.0, armor - required / (2.0 + toughness / 4.0)));
+            double armorFactor = 1.0 - effectiveArmor / 25.0;
+            required = desiredHealthDamage / Math.max(0.01, armorFactor * enchantFactor * resistanceFactor);
+        }
+        return Math.min(200.0, Math.max(2.0, required));
+    }
+
     private void damage(Player caster, Player target, double amount) {
         if (canAbilityTarget(caster, target) && Double.isFinite(amount)) {
-            // Bukkit damage is measured in health points: 2.0 equals one full heart.
+            // The adjusted base hit accounts for armor, toughness, Protection, and Resistance.
             abilityDamageCasters.add(caster.getUniqueId());
-            try { target.damage(Math.max(2.0, amount), caster); }
+            try { target.damage(Math.max(minimumPvpAbilityDamage(caster, target), amount), caster); }
             finally { abilityDamageCasters.remove(caster.getUniqueId()); }
         }
     }
