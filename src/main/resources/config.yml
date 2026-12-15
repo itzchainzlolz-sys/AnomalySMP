@@ -1,5 +1,5 @@
 settings:
-  available-anomalies: [VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, LIGHT]
+  available-anomalies: [VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, LIGHT, LUCK]
   kills-stage-2: 5
   kills-stage-3: 10
   deaths-to-regress: 5
