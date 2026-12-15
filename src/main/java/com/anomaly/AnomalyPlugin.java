@@ -392,7 +392,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private String randomAnomaly(String avoid) {
         List<String> available = getConfig().getStringList("settings.available-anomalies");
         if (available.isEmpty()) available = List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT", "LUCK");
-        List<String> choices = available.stream().map(v -> v.toUpperCase(Locale.ROOT)).filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT").contains(v)).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        List<String> choices = available.stream().map(v -> v.toUpperCase(Locale.ROOT)).filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT", "LUCK").contains(v)).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         if (choices.isEmpty()) choices = new ArrayList<>(List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT", "LUCK"));
         if (choices.size() > 1) choices.removeIf(a -> a.equalsIgnoreCase(avoid));
         return choices.get(new Random().nextInt(choices.size()));
@@ -404,7 +404,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (choices.isEmpty()) choices = List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT", "LUCK");
         List<String> display = choices.stream()
                 .map(v -> v.toUpperCase(Locale.ROOT))
-                .filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT").contains(v))
+                .filter(v -> Set.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT", "LUCK").contains(v))
                 .distinct()
                 .toList();
         if (display.isEmpty()) display = List.of("VOID", "VOLTAGE", "AIR", "PYRO", "FROST", "EARTH", "NATURE", "LIGHT", "LUCK");
