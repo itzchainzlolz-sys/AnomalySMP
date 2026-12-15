@@ -1,5 +1,5 @@
 settings:
-  available-anomalies: [VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, LIGHT]
+  available-anomalies: [VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, LIGHT, LUCK]
   kills-stage-2: 5
   kills-stage-3: 10
   deaths-to-regress: 5
@@ -30,7 +30,7 @@ settings:
       flash-dash: { cooldown: 14, distance: 7.0, damage: 12.0 }
       thunderstorm: { cooldown: 25, strikes: 5, radius: 6.0, damage: 14.0 }
       thunder-dash: { cooldown: 22, distance: 11.0, damage: 16.0 }
-      godstrike: { cooldown: 90, radius: 10.0, damage: 28.0 }
+      godstrike: { cooldown: 90, radius: 10.0, strikes: 30, damage: 3.0, max-total-damage-per-target: 12.0 }
     frost:
       rimebrand: { cooldown: 10, shatter-damage: 8.0 }
       crystal-arsenal: { cooldown: 22, crystals: 5, damage: 5.0 }
