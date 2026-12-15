@@ -32,7 +32,7 @@ settings:
       thunder-dash: { cooldown: 22, distance: 11.0, damage: 16.0 }
       godstrike: { cooldown: 90, radius: 10.0, strikes: 30, damage: 3.0, max-total-damage-per-target: 12.0 }
     frost:
-      rimebrand: { cooldown: 10, shatter-damage: 8.0 }
+      rimebrand: { cooldown: 16, freeze-seconds: 3.0 }
       crystal-arsenal: { cooldown: 22, crystals: 5, damage: 5.0 }
       glacial-cataclysm: { cooldown: 45, radius: 6.0, damage: 12.0 }
     earth:
