@@ -553,6 +553,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     @EventHandler public void onQuit(PlayerQuitEvent e) {
         Player player=e.getPlayer(); UUID id=player.getUniqueId();
         restoreAnomalyCursor(player);
+        restoreNetherforgedArmor(player);
         airDoubleJumpCooldowns.remove(id); abilityDebounceNanos.remove(id); anomalyDeathSlots.remove(id); anomalyCursorOrigins.remove(id);
         stoneguardUntil.remove(id); reversalStored.remove(id);
         rimebrandStacks.remove(id);
@@ -709,15 +710,28 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 p.getInventory().setItem(target,item);
             }
             anomalyDeathSlots.remove(p.getUniqueId());
+            restoreNetherforgedArmor(p);
             refreshAirFlight(p);
         });
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onEarthArmorDeath(PlayerDeathEvent event) {
+        ArmorTransform transform = earthArmorTransforms.get(event.getEntity().getUniqueId());
+        if (transform == null) return;
+        org.bukkit.inventory.ItemStack[] original = transform.original();
+        Set<Material> transformedTypes = new HashSet<>();
+        Material[] diamond = {Material.DIAMOND_BOOTS,Material.DIAMOND_LEGGINGS,Material.DIAMOND_CHESTPLATE,Material.DIAMOND_HELMET};
+        Material[] netherite = {Material.NETHERITE_BOOTS,Material.NETHERITE_LEGGINGS,Material.NETHERITE_CHESTPLATE,Material.NETHERITE_HELMET};
+        for (int i=0;i<original.length;i++) if(original[i]!=null && original[i].getType()==diamond[i]) transformedTypes.add(netherite[i]);
+        event.getDrops().removeIf(item -> transformedTypes.contains(item.getType()));
     }
 
     @EventHandler public void onDeath(PlayerDeathEvent e) {
         Player victim = e.getEntity();
         UUID victimId=victim.getUniqueId();
         if (victimId.equals(voidDomainCasterId)) restoreVoidDomain();
-        cancelPlayerAbilityTasks(victimId); airDoubleJumpCooldowns.remove(victimId); abilityDebounceNanos.remove(victimId); restoreNetherforgedArmor(victim);
+        cancelPlayerAbilityTasks(victimId); airDoubleJumpCooldowns.remove(victimId); abilityDebounceNanos.remove(victimId);
         stoneguardUntil.remove(victimId); reversalStored.remove(victimId);
         rimebrandStacks.remove(victimId);
         rimebrandCasters.remove(victimId);
@@ -1431,7 +1445,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                     spawnParticle(Particle.FIREWORK,center,90,radius*.5,1,radius*.5,.16);spawnParticle(Particle.TOTEM_OF_UNDYING,center,45,radius*.4,1,radius*.4,.12);playSound(center,Sound.ENTITY_GENERIC_EXPLODE,1.2f,1.3f);}
             }}.runTaskTimer(this,0L,5L);playSound(center,Sound.BLOCK_BEACON_ACTIVATE,1,1.5f);
         }
-        case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){refundCooldown(d,a);return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);tell(p,"&bRimebrand marked!");}
+        case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){refundCooldown(d,a);return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);damage(p,t,getConfig().getDouble(path+".mark-damage",4.0));tell(p,"&bRimebrand marked!");}
         case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){refundCooldown(d,a);return;}UUID id=t.getUniqueId();int count=Math.max(1,Math.min(12,getConfig().getInt(path+".crystals",5)));Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
         case "glacial-cataclysm"->{double r=Math.max(1.0,Math.min(10.0,finiteOr(getConfig().getDouble(path+".radius",6),6.0)));fx.glacialWarning(c,r);for(int i=0;i<7;i++){final int n=i;Bukkit.getScheduler().runTaskLater(this,()->{Location q=c.clone().add(Math.cos(n*6.28/7)*r*.65,0,Math.sin(n*6.28/7)*r*.65);fx.glacialImpact(q);for(Player t:targetsAt(p,q,2))damage(p,t,getConfig().getDouble(path+".damage",12));},10+n*3);}}
         case "stoneguard" -> {
@@ -1472,15 +1486,20 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 target.addPotionEffect(new org.bukkit.potion.PotionEffect(
                         org.bukkit.potion.PotionEffectType.GLOWING,
                         Math.max(1, Math.min(30, getConfig().getInt(path + ".duration", 5))) * 20, 0, true, false, false));
-                damage(p, target, getConfig().getDouble(path + ".damage", 2.0));
+                target.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.BLINDNESS, 25, 0, true, false, true));
+                damage(p, target, getConfig().getDouble(path + ".damage", 8.0));
             }
             fx.revelation(p.getLocation(), radius);
         }
         case "radiant-sanctuary" -> {
             int duration = Math.max(1, Math.min(30, getConfig().getInt(path + ".duration", 8)));
             Location center = p.getLocation().clone();
-            for (Player target : targetsAt(p, center, 6.0))
-                damage(p, target, getConfig().getDouble(path + ".damage", 2.0));
+            for (Player target : targetsAt(p, center, 8.0)) {
+                Location strike = target.getLocation().clone();
+                spawnParticle(Particle.END_ROD, strike.clone().add(0,2,0), 24, .25,1.4,.25,.08);
+                spawnParticle(Particle.FLASH, strike, 1);
+                damage(p, target, getConfig().getDouble(path + ".damage", 12.0));
+            }
             fx.radiantSanctuary(center);
             for (Player target : Bukkit.getOnlinePlayers())
                 if (target.getWorld().equals(center.getWorld())
@@ -1501,8 +1520,11 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                         && target.getLocation().distanceSquared(center) < 100.0)
                     target.addPotionEffect(new org.bukkit.potion.PotionEffect(
                             org.bukkit.potion.PotionEffectType.ABSORPTION, 100, amplifier, true, false, false));
-            double reflectedDamage = Math.max(2.0, Math.min(shieldCap, stored * 0.5));
+            double reflectedDamage = Math.max(8.0, Math.min(shieldCap, stored * 0.5));
             for (Player target : targetsAt(p, center, 10.0)) damage(p, target, reflectedDamage);
+            spawnParticle(Particle.FIREWORK, center, 100, 4.5, 2.2, 4.5, .18);
+            spawnParticle(Particle.END_ROD, center.clone().add(0,1,0), 70, 3.5, 1.6, 3.5, .12);
+            spawnParticle(Particle.TOTEM_OF_UNDYING, center, 40, 2.5, 1.5, 2.5, .08);
             fx.divineReversal(center);
         }
         }
