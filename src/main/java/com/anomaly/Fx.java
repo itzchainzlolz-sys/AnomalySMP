@@ -256,7 +256,7 @@ final class Fx {
             case "AIR" -> Particle.CLOUD;
             case "PYRO" -> Particle.FLAME;
             case "FROST" -> Particle.SNOWFLAKE;
-            case "EARTH" -> Particle.BLOCK;
+            case "EARTH" -> Particle.CLOUD;
             case "NATURE" -> Particle.HAPPY_VILLAGER;
             case "LIGHT" -> Particle.END_ROD;
             default -> Particle.ELECTRIC_SPARK;
