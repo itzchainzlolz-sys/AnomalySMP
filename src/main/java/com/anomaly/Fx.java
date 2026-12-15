@@ -519,15 +519,18 @@ final class Fx {
         sound(origin, Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.5f, 0.6f);
     }
 
-    void domainLayer(World world, int minX, int maxX, int minZ, int maxZ, int y) {
+    void domainSphereLayer(World world, double centerX, double centerY, double centerZ, int radius, int blockY) {
         if (!particlesOn() || world == null) return;
-        for (int x = minX; x <= maxX; x += 2) {
-            domainWallPoint(world, x + 0.5, y + 0.5, minZ + 0.5);
-            domainWallPoint(world, x + 0.5, y + 0.5, maxZ + 0.5);
-        }
-        for (int z = minZ; z <= maxZ; z += 2) {
-            domainWallPoint(world, minX + 0.5, y + 0.5, z + 0.5);
-            domainWallPoint(world, maxX + 0.5, y + 0.5, z + 0.5);
+        double dy = (blockY + 0.5) - centerY;
+        double ringRadiusSquared = radius * radius - dy * dy;
+        if (ringRadiusSquared <= 0) return;
+        double ringRadius = Math.sqrt(ringRadiusSquared);
+        int points = Math.max(8, (int) Math.ceil(2.0 * Math.PI * ringRadius / 1.8));
+        for (int i = 0; i < points; i++) {
+            double angle = (Math.PI * 2.0 * i) / points;
+            double x = centerX + Math.cos(angle) * ringRadius;
+            double z = centerZ + Math.sin(angle) * ringRadius;
+            domainWallPoint(world, x, blockY + 0.5, z);
         }
     }
 
