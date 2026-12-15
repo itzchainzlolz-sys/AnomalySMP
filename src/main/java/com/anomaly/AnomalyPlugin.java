@@ -811,21 +811,26 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 .map(item -> item == null ? null : item.clone())
                 .toArray(org.bukkit.inventory.ItemStack[]::new);
         org.bukkit.inventory.ItemStack[] equipped = event.getEntity().getInventory().getArmorContents();
+        List<org.bukkit.inventory.ItemStack> transformedDrops = new ArrayList<>();
         for (int i = 0; i < Math.min(updatedOriginal.length, equipped.length); i++) {
             if (updatedOriginal[i] == null) continue;
             Material transformedType = netheriteForDiamond(updatedOriginal[i].getType());
-            if (transformedType != null && equipped[i] != null && equipped[i].getType() == transformedType)
+            if (transformedType != null && equipped[i] != null && equipped[i].getType() == transformedType) {
                 updatedOriginal[i] = convertArmorPiece(equipped[i], updatedOriginal[i].getType());
-        }
-        earthArmorTransforms.put(id, new ArmorTransform(updatedOriginal, transform.expiresAt(), transform.transformedPieces()));
-        Set<Material> transformedTypes = new HashSet<>();
-        for (org.bukkit.inventory.ItemStack item : updatedOriginal) {
-            if (item != null) {
-                Material type = netheriteForDiamond(item.getType());
-                if (type != null) transformedTypes.add(type);
+                transformedDrops.add(equipped[i].clone());
             }
         }
-        event.getDrops().removeIf(item -> transformedTypes.contains(item.getType()));
+        earthArmorTransforms.put(id, new ArmorTransform(updatedOriginal, transform.expiresAt(), transform.transformedPieces()));
+        for (org.bukkit.inventory.ItemStack transformed : transformedDrops) {
+            Iterator<org.bukkit.inventory.ItemStack> drops = event.getDrops().iterator();
+            while (drops.hasNext()) {
+                org.bukkit.inventory.ItemStack drop = drops.next();
+                if (drop.isSimilar(transformed) && drop.getAmount() == transformed.getAmount()) {
+                    drops.remove();
+                    break;
+                }
+            }
+        }
     }
 
     @EventHandler public void onDeath(PlayerDeathEvent e) {
