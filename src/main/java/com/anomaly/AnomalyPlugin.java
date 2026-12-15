@@ -54,6 +54,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
     private final Set<UUID> rollingPlayers = new HashSet<>();
     private final Map<UUID,Integer> rimebrandStacks = new HashMap<>();
     private final Map<UUID,UUID> rimebrandCasters = new HashMap<>();
+    private final Map<UUID,Long> rimebrandFrozenUntil = new HashMap<>();
     private final Map<UUID,Long> stoneguardUntil = new HashMap<>();
     private final Map<UUID,Double> reversalStored = new HashMap<>();
     private final Map<String, BlockState> voidDomainOriginalBlocks = new LinkedHashMap<>();
@@ -124,6 +125,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @Override public void onDisable() {
         restoreVoidDomain();
+        rimebrandFrozenUntil.clear();
         saveAll(); saveTrusts(); saveTraderState(traderShouldSpawn);
         storageExecutor.shutdown();
         try { if (!storageExecutor.awaitTermination(5, TimeUnit.SECONDS)) storageExecutor.shutdownNow(); }
@@ -382,6 +384,19 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onRimebrandFreezeMove(PlayerMoveEvent event) {
+        Player player = event.getPlayer();
+        Long until = rimebrandFrozenUntil.get(player.getUniqueId());
+        if (until == null) return;
+        if (until <= System.currentTimeMillis()) { rimebrandFrozenUntil.remove(player.getUniqueId()); return; }
+        Location from = event.getFrom(), to = event.getTo();
+        if (to == null) return;
+        Location locked = from.clone(); locked.setYaw(to.getYaw()); locked.setPitch(to.getPitch());
+        event.setTo(locked);
+        player.setVelocity(new Vector(0, 0, 0));
+    }
+
     @EventHandler public void onJoin(PlayerJoinEvent e) {
         PlayerData d = profile(e.getPlayer().getUniqueId());
         updateVoidAttributes(e.getPlayer());
@@ -395,7 +410,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         if (d.anomaly.isBlank() && !d.pendingReroll) startRollAnimation(e.getPlayer());
     }
 
-    @EventHandler public void onQuit(PlayerQuitEvent e) { UUID id=e.getPlayer().getUniqueId(); airDoubleJumpCooldowns.remove(id); if (profile(id).pendingReroll) finishReroll(e.getPlayer()); org.bukkit.scheduler.BukkitTask task=rollTasks.remove(id); if(task!=null)task.cancel(); rollingPlayers.remove(id); saveAll(); }
+    @EventHandler public void onQuit(PlayerQuitEvent e) { UUID id=e.getPlayer().getUniqueId(); rimebrandFrozenUntil.remove(id); airDoubleJumpCooldowns.remove(id); if (profile(id).pendingReroll) finishReroll(e.getPlayer()); org.bukkit.scheduler.BukkitTask task=rollTasks.remove(id); if(task!=null)task.cancel(); rollingPlayers.remove(id); saveAll(); }
 
     @EventHandler public void onAnomalyDrop(PlayerDropItemEvent e) {
         if (isAnomalyItem(e.getItemDrop().getItemStack())) { e.setCancelled(true); tell(e.getPlayer(), "&cYour Anomaly cannot be dropped."); }
@@ -974,7 +989,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         String path="settings.abilities."+d.anomaly.toLowerCase(Locale.ROOT)+"."+a; if(!ready(p,d,a,getConfig().getInt(path+".cooldown",20)))return;
         Location c=p.getTargetBlockExact(28)==null?p.getLocation().add(p.getLocation().getDirection().multiply(8)):p.getTargetBlockExact(28).getLocation().add(.5,1,.5);
         switch(a){
-        case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){d.abilityCooldowns.remove(a);return;}rimebrandStacks.put(t.getUniqueId(),0);rimebrandCasters.put(t.getUniqueId(),p.getUniqueId());fx.rimebrand(t.getLocation(),0);tell(p,"&bRimebrand marked!");}
+        case "rimebrand"->{Player t=rayTarget(p,28);if(t==null){d.abilityCooldowns.remove(a);tell(p,"&cLook directly at a player within 28 blocks to freeze them.");return;}UUID targetId=t.getUniqueId();double seconds=Math.max(1.0,Math.min(5.0,getConfig().getDouble(path+".freeze-seconds",3.0)));long until=System.currentTimeMillis()+(long)(seconds*1000.0);rimebrandFrozenUntil.put(targetId,until);fx.rimebrandFreeze(t.getLocation());tell(p,"&bRimebrand froze &f"+t.getName()+"&b!");t.sendMessage(msg("&bRimebrand has frozen you in place!"));new org.bukkit.scheduler.BukkitRunnable(){int ticks=0;public void run(){if(!t.isOnline()||rimebrandFrozenUntil.getOrDefault(targetId,0L)<=System.currentTimeMillis()){rimebrandFrozenUntil.remove(targetId);cancel();return;}if(ticks++%4==0)fx.rimebrandFreezeAura(t.getLocation());t.setVelocity(new Vector(0,0,0));}}.runTaskTimer(this,0L,1L);Bukkit.getScheduler().runTaskLater(this,()->rimebrandFrozenUntil.remove(targetId,until),(long)Math.ceil(seconds*20.0));}
         case "crystal-arsenal"->{Player t=rayTarget(p,32);if(t==null){d.abilityCooldowns.remove(a);return;}UUID id=t.getUniqueId();int count=getConfig().getInt(path+".crystals",5);Location o=p.getLocation().clone();new org.bukkit.scheduler.BukkitRunnable(){int n=0;public void run(){Player q=Bukkit.getPlayer(id);if(q==null||n>=count){cancel();return;}fx.crystalShot(o.clone().add(Math.cos(n*6.28/count),1.5,Math.sin(n*6.28/count)),q.getLocation());damage(p,q,getConfig().getDouble(path+".damage",5));n++;}}.runTaskTimer(this,0,5);}
         case "glacial-cataclysm"->{double r=getConfig().getDouble(path+".radius",6);fx.glacialWarning(c,r);for(int i=0;i<7;i++){final int n=i;Bukkit.getScheduler().runTaskLater(this,()->{Location q=c.clone().add(Math.cos(n*6.28/7)*r*.65,0,Math.sin(n*6.28/7)*r*.65);fx.glacialImpact(q);for(Player t:targetsAt(p,q,2))damage(p,t,getConfig().getDouble(path+".damage",12));},10+n*3);}}
         case "stoneguard"->{int dur=getConfig().getInt(path+".duration",8);stoneguardUntil.put(p.getUniqueId(),System.currentTimeMillis()+dur*1000L);fx.stoneguard(p.getLocation());}
