@@ -63,7 +63,7 @@ All commands below require `anomaly.admin`.
 
 | Command | Description |
 |---|---|
-| `/anomaly give <player> <anomaly>` | Assign VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, or LIGHT, or LUCK |
+| `/anomaly give <player> <anomaly>` | Assign VOID, VOLTAGE, AIR, PYRO, FROST, EARTH, NATURE, LIGHT, or LUCK |
 | `/anomaly random <player>` | Assign a random Anomaly |
 | `/anomaly rollall` | Start rolls for eligible online players |
 | `/anomaly setstage <player> <1-3>` | Set a player's stage |
