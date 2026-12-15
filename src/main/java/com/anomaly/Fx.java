@@ -872,15 +872,130 @@ final class Fx {
         sound(body, Sound.ITEM_FIRECHARGE_USE, 0.45f, 1.35f);
     }
 
-    private static final Color FROST=Color.fromRGB(100,220,255), EARTH=Color.fromRGB(145,105,65), NATURE=Color.fromRGB(65,205,95), LIGHT=Color.fromRGB(255,240,150);
-    void rimebrand(Location l,int n){dust(l,14+n*3,.3,.4,.3,FROST,1.3f);ring(l,.6+n*.08,24,0,0,FROST,FROST,1.2f);puff(Particle.SNOWFLAKE,l,10+n*2,.25,.3,.25,.03);}
-    void rimebrandShatter(Location l){puff(Particle.SNOWFLAKE,l,65,.8,.8,.8,.1);ring(l,2.2,42,0,0,FROST,FROST,1.7f);sound(l,Sound.BLOCK_GLASS_BREAK,1,.6f);}
-    void crystalShot(Location a,Location b){if(!ok(a)||!ok(b))return;Vector v=b.toVector().subtract(a.toVector());double len=Math.min(30,v.length());if(len<.1)return;v.normalize();for(double d=0;d<len;d+=.35)dust(a.clone().add(v.clone().multiply(d)),3,.03,.03,.03,FROST,1.4f);puff(Particle.SNOWFLAKE,b,18,.25,.3,.25,.04);sound(b,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.7f,1.6f);}
-    void glacialWarning(Location c,double r){ring(c,r,56,0,0,FROST,FROST,1.5f);puff(Particle.SNOWFLAKE,c,70,r*.4,.4,r*.4,.04);}
-    void glacialImpact(Location c){puff(Particle.SNOWFLAKE,c,70,.7,.8,.7,.1);puff(Particle.END_ROD,c,25,.4,.5,.4,.08);ring(c,2.4,40,0,0,FROST,FROST,1.6f);sound(c,Sound.BLOCK_GLASS_BREAK,1,.5f);}
-    void stoneguard(Location c){ring(c,1.3,36,0,0,EARTH,EARTH,1.6f);puff(Particle.CLOUD,c,25,.6,.8,.6,.05);sound(c,Sound.BLOCK_DEEPSLATE_BREAK,.9f,.8f);}
-    void faultline(Location c){dust(c,12,.4,.08,.4,EARTH,1.5f);puff(Particle.CLOUD,c,8,.3,.15,.3,.03);}
-    void titansGrasp(Location c){ring(c,4,60,0,0,EARTH,EARTH,2f);puff(Particle.CLOUD,c,80,2,.3,2,.06);puff(Particle.CLOUD,c,30,1,.3,1,.04);sound(c,Sound.ENTITY_IRON_GOLEM_ATTACK,1,.6f);}
+    private static final Color FROST=Color.fromRGB(100,220,255), FROST_WHITE=Color.fromRGB(235,250,255),
+            EARTH=Color.fromRGB(145,105,65), EARTH_GOLD=Color.fromRGB(205,165,95),
+            NATURE=Color.fromRGB(65,205,95), LIGHT=Color.fromRGB(255,240,150);
+
+    void rimebrand(Location l,int n) {
+        if (!ok(l)) return;
+        Location body=l.clone().add(0,1,0);
+        dust(body,18+n*4,.35,.55,.35,FROST,1.35f);
+        blend(body,10+n*2,.25,.5,.25,FROST,FROST_WHITE,1.5f);
+        ring(body,.7+n*.12,32,0,0,FROST,FROST_WHITE,1.25f);
+        puff(Particle.SNOWFLAKE,body,18+n*3,.35,.55,.35,.04);
+        // Three tiny orbiting ice shards make the mark readable while stacks build.
+        for(int i=0;i<3;i++){
+            double a=System.currentTimeMillis()*.004+i*Math.PI*2/3;
+            Location shard=body.clone().add(Math.cos(a)*(.85+n*.05),Math.sin(a*1.4)*.25,Math.sin(a)*(.85+n*.05));
+            blend(shard,3,0,0,0,FROST,FROST_WHITE,1.8f);
+        }
+        sound(l,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.35f,1.25f+n*.08f);
+    }
+
+    void rimebrandShatter(Location l) {
+        if(!ok(l))return;
+        Location core=l.clone().add(0,1,0);
+        puff(Particle.SNOWFLAKE,core,95,1,.9,1,.13);
+        puff(Particle.END_ROD,core,28,.55,.7,.55,.1);
+        ring(core,2.2,52,0,0,FROST,FROST_WHITE,1.8f);
+        shockwave(l,3.2,7,FROST,FROST_WHITE,Particle.SNOWFLAKE);
+        sound(l,Sound.BLOCK_GLASS_BREAK,1,.65f);
+        sound(l,Sound.BLOCK_AMETHYST_CLUSTER_BREAK,.8f,1.1f);
+    }
+
+    void crystalShot(Location a,Location b) {
+        if(!ok(a)||!ok(b))return;
+        Vector v=b.toVector().subtract(a.toVector());double len=Math.min(30,v.length());if(len<.1)return;v.normalize();
+        for(double d=0;d<len;d+=.22){
+            Location point=a.clone().add(v.clone().multiply(d));
+            blend(point,3,.035,.035,.035,FROST,FROST_WHITE,1.5f);
+            if(((int)(d*10))%4==0)puff(Particle.SNOWFLAKE,point,2,.05,.05,.05,.01);
+        }
+        Location impact=b.clone().add(0,.8,0);
+        puff(Particle.SNOWFLAKE,impact,30,.35,.45,.35,.07);
+        ring(impact,.75,24,0,0,FROST,FROST_WHITE,1.3f);
+        sound(b,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.7f,1.6f);
+    }
+
+    void glacialWarning(Location c,double r) {
+        if(!ok(c))return;
+        ring(c,r,64,0,0,FROST,FROST_WHITE,1.6f);
+        ring(c,r*.72,48,0,0,FROST,FROST,1.2f);
+        puff(Particle.SNOWFLAKE,c.clone().add(0,1,0),95,r*.48,.8,r*.48,.05);
+        sound(c,Sound.BLOCK_BEACON_AMBIENT,.65f,1.8f);
+        if(!particlesOn()||!plugin.isEnabled())return;
+        final Location origin=c.clone();
+        start(new BukkitRunnable(){int tick=0;public void run(){
+            tick++;
+            double radius=r*(.35+tick*.065);
+            ring(origin.clone().add(0,.12,0),radius,40,0,0,FROST,FROST_WHITE,1.25f);
+            for(int i=0;i<5;i++){
+                double angle=tick*.32+i*Math.PI*2/5;
+                Location shard=origin.clone().add(Math.cos(angle)*r*.55,.3+tick*.16,Math.sin(angle)*r*.55);
+                blend(shard,3,.04,.08,.04,FROST,FROST_WHITE,1.5f);
+            }
+            if(tick>=9)cancel();
+        }},1L);
+    }
+
+    void glacialImpact(Location c) {
+        if(!ok(c))return;
+        Location core=c.clone().add(0,.35,0);
+        puff(Particle.SNOWFLAKE,core,100,.85,1,.85,.12);
+        puff(Particle.END_ROD,core,34,.5,.7,.5,.1);
+        puff(Particle.CLOUD,core,22,.4,.25,.4,.025);
+        ring(core,1.1,36,0,0,FROST,FROST_WHITE,1.6f);
+        shockwave(c,2.8,7,FROST,FROST_WHITE,Particle.SNOWFLAKE);
+        sound(c,Sound.BLOCK_GLASS_BREAK,1,.5f);
+        sound(c,Sound.BLOCK_AMETHYST_BLOCK_RESONATE,.6f,1.4f);
+    }
+
+    void stoneguard(Location c) {
+        if(!ok(c))return;
+        Location body=c.clone().add(0,1,0);
+        ring(body,1.0,40,0,0,EARTH,EARTH_GOLD,1.7f);
+        ring(body,1.35,40,Math.PI/2,0,EARTH_GOLD,EARTH,1.3f);
+        sphere(body,1.15,58,EARTH,EARTH_GOLD,1.4f);
+        puff(Particle.CLOUD,body,30,.65,.8,.65,.06);
+        puff(Particle.CRIT,body,18,.55,.7,.55,.08);
+        sound(c,Sound.BLOCK_DEEPSLATE_BREAK,.9f,.8f);
+        sound(c,Sound.BLOCK_ANVIL_LAND,.45f,1.5f);
+    }
+
+    void faultline(Location c) {
+        if(!ok(c))return;
+        Location crack=c.clone().add(0,.08,0);
+        dust(crack,16,.42,.04,.42,EARTH_GOLD,1.6f);
+        blend(crack,10,.3,.04,.3,EARTH,EARTH_GOLD,1.4f);
+        puff(Particle.CLOUD,crack,9,.35,.12,.35,.035);
+        puff(Particle.CRIT,crack,5,.28,.08,.28,.06);
+        sound(c,Sound.BLOCK_STONE_BREAK,.16f,.75f);
+    }
+
+    void titansGrasp(Location c) {
+        if(!ok(c))return;
+        ring(c,4,72,0,0,EARTH,EARTH_GOLD,2f);
+        ring(c,2.7,56,0,0,EARTH_GOLD,EARTH,1.5f);
+        puff(Particle.CLOUD,c,65,2,.35,2,.07);
+        puff(Particle.CRIT,c,35,1.8,.5,1.8,.1);
+        sound(c,Sound.ENTITY_IRON_GOLEM_ATTACK,1,.6f);
+        sound(c,Sound.BLOCK_ANVIL_LAND,.8f,.7f);
+        if(!particlesOn()||!plugin.isEnabled())return;
+        final Location origin=c.clone();
+        start(new BukkitRunnable(){int tick=0;public void run(){
+            tick++;
+            for(int i=0;i<8;i++){
+                double a=i*Math.PI/4+tick*.12;
+                double distance=2.8+(i%2)*.7;
+                Location pillar=origin.clone().add(Math.cos(a)*distance,0,Math.sin(a)*distance);
+                double height=Math.max(.25,Math.sin((tick/10.0)*Math.PI)*(2.2+(i%3)*.45));
+                Location top=pillar.clone().add(0,height,0);
+                dust(top,7,.18,.12,.18,EARTH_GOLD,1.5f);
+                puff(Particle.CLOUD,top,3,.16,.15,.16,.025);
+            }
+            if(tick>=10)cancel();
+        }},1L);
+    }
     void seedBloom(Location c){puff(Particle.HAPPY_VILLAGER,c,18,.3,.4,.3,.05);puff(Particle.COMPOSTER,c,18,.3,.3,.3,.03);dust(c,16,.35,.2,.35,NATURE,1.3f);sound(c,Sound.ITEM_CROP_PLANT,.8f,1.2f);}
     void thornShot(Location a,Location b){if(!ok(a)||!ok(b))return;Vector v=b.toVector().subtract(a.toVector());double len=Math.min(24,v.length());if(len<.1)return;v.normalize();for(double d=0;d<len;d+=.4)dust(a.clone().add(v.clone().multiply(d)),2,.03,.03,.03,NATURE,1.3f);puff(Particle.CRIT,b,8,.2,.2,.2,.02);}
     void verdantSanctuary(Location c){ring(c,6,56,0,0,NATURE,NATURE,1.7f);puff(Particle.HAPPY_VILLAGER,c,45,2,1,2,.04);sound(c,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.8f,1.4f);}
