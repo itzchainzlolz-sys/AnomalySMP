@@ -176,8 +176,9 @@ At Stage 3, VOLTAGE's main-hand right-click defaults to **Thunder Dash**. VOLTAG
   - Netherforged Armor automatically transforms equipped diamond armor into Netherite-looking gear at 2 hearts or less for 60 seconds (120-second cooldown). Original armor items are restored with their saved durability, enchantments, and item data.
 - **LUCK**
   - Lucky Dodge: an 8% chance to completely avoid an incoming player-caused hit, including melee, projectiles, and Anomaly ability damage; 4-second internal cooldown.
-  - Stage 2: Fate's Gamble has three possible outcomes, and all deal damage.
-  - Stage 3: Jackpot calls repeated lightning hits and ends with a large golden shockwave.
+  - Stage 2: Lucky Break gives attacks a 15% chance to deal bonus damage.
+  - Stage 3: Seven's Favor gives Anomaly ability hits a 15% chance to trigger extra damage and a golden burst.
+  - Jackpot calls repeated lightning hits and ends with a large golden shockwave.
 
 ## Progression and persistence
 
