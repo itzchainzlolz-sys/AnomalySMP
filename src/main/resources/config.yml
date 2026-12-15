@@ -4,6 +4,8 @@ settings:
   kills-stage-3: 10
   deaths-to-regress: 5
   save-interval-seconds: 60
+  ability-damage:
+    armor-piercing: true
   trust:
     enabled: true
     protect-all-pvp: true
