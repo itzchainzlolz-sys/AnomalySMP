@@ -875,6 +875,18 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("voltage.overload-bonus-damage", 2.5)));
             fx.overload(victimEntity.getLocation());
         }
+        if (attackerData.anomaly.equals("LUCK") && attackerData.stage >= 2
+                && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("luck.lucky-break-chance", .15)))) {
+            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("luck.lucky-break-bonus-damage", 2.0)));
+            spawnDust(victimEntity.getLocation(), 18, .35, .45, .35, Color.fromRGB(255, 205, 65), 1.3f);
+        }
+        if (abilityDamageCasters.contains(attacker.getUniqueId()) && attackerData.anomaly.equals("LUCK") && attackerData.stage >= 3
+                && Math.random() < Math.max(0, Math.min(1, getConfig().getDouble("luck.sevens-favor-chance", .15)))) {
+            e.setDamage(e.getDamage() + Math.max(0, getConfig().getDouble("luck.sevens-favor-bonus-damage", 3.5)));
+            spawnParticle(Particle.FIREWORK, victimEntity.getLocation(), 24, .45, .6, .45, .08);
+            spawnDust(victimEntity.getLocation(), 20, .4, .5, .4, Color.fromRGB(255, 190, 45), 1.6f);
+            playSound(victimEntity.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, .65f, 1.9f);
+        }
     }
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onSecondDawn(org.bukkit.event.entity.EntityDamageEvent event) {
