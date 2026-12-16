@@ -142,7 +142,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         getServer().getScheduler().runTaskTimer(this, this::tickAbilityCooldownHud, 1L, 5L);
         loadTraderState();
         getServer().getScheduler().runTaskLater(this, this::restoreTrader, 1L);
-        getServer().getScheduler().runTaskLater(this, () -> Bukkit.getOnlinePlayers().forEach(p -> { updateVoidAttributes(p); if (profile(p.getUniqueId()).anomaly.isBlank() && !profile(p.getUniqueId()).pendingReroll) startRollAnimation(p); }), 1L);
+        getServer().getScheduler().runTaskLater(this, () -> Bukkit.getOnlinePlayers().forEach(p -> { restoreMaceCooldown(p); updateVoidAttributes(p); if (profile(p.getUniqueId()).anomaly.isBlank() && !profile(p.getUniqueId()).pendingReroll) startRollAnimation(p); }), 1L);
         getServer().getScheduler().runTaskTimer(this, this::tickTraderEffects, 10L, 10L);
         getLogger().info("AnomalySMP enabled.");
     }
@@ -623,6 +623,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
 
     @EventHandler public void onJoin(PlayerJoinEvent e) {
         PlayerData d = profile(e.getPlayer().getUniqueId());
+        restoreMaceCooldown(e.getPlayer());
         updateVoidAttributes(e.getPlayer());
         refreshAirFlight(e.getPlayer());
         if (!d.anomaly.isBlank()) {
@@ -898,15 +899,52 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
         long remaining = attackerData.maceCooldownUntil - now;
         if (remaining > 0L) {
             e.setCancelled(true);
-            attacker.sendActionBar(Component.text(ChatColor.RED + "Mace cooldown: " + ((remaining + 999L) / 1000L) + "s"));
             return;
         }
 
         long cooldownSeconds = Math.max(1L, Math.min(3600L,
                 getConfig().getLong("settings.pvp.mace-cooldown-seconds", 60L)));
         attackerData.maceCooldownUntil = now + cooldownSeconds * 1000L;
-        attacker.sendActionBar(Component.text(ChatColor.GREEN + "Mace cooldown started: " + cooldownSeconds + "s"));
+        attacker.setCooldown(Material.MACE, (int) Math.min(Integer.MAX_VALUE, cooldownSeconds * 20L));
+        scheduleMaceReadyNotification(attacker, attackerData.maceCooldownUntil);
         saveAll();
+    }
+
+    private void restoreMaceCooldown(Player player) {
+        if (!getConfig().getBoolean("settings.pvp.mace-cooldown-enabled", true)) return;
+        PlayerData d = profile(player.getUniqueId());
+        long remaining = d.maceCooldownUntil - System.currentTimeMillis();
+        if (remaining <= 0L) {
+            if (d.maceCooldownUntil > 0L) {
+                d.maceCooldownUntil = 0L;
+                player.setCooldown(Material.MACE, 0);
+                player.sendMessage(ChatColor.GREEN + "Your mace is ready!");
+                saveAll();
+            }
+            return;
+        }
+        int ticks = (int) Math.min(Integer.MAX_VALUE, Math.max(1L, (remaining * 20L + 999L) / 1000L));
+        player.setCooldown(Material.MACE, ticks);
+        scheduleMaceReadyNotification(player, d.maceCooldownUntil);
+    }
+
+    private void scheduleMaceReadyNotification(Player player, long expectedUntil) {
+        long remaining = expectedUntil - System.currentTimeMillis();
+        long delayTicks = Math.max(1L, (remaining * 20L + 999L) / 1000L);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!player.isOnline()) return;
+            PlayerData d = profile(player.getUniqueId());
+            if (d.maceCooldownUntil != expectedUntil) return;
+            long left = expectedUntil - System.currentTimeMillis();
+            if (left > 0L) {
+                scheduleMaceReadyNotification(player, expectedUntil);
+                return;
+            }
+            d.maceCooldownUntil = 0L;
+            player.setCooldown(Material.MACE, 0);
+            player.sendMessage(ChatColor.GREEN + "Your mace is ready!");
+            saveAll();
+        }, delayTicks);
     }
 
     @EventHandler public void onDamage(EntityDamageByEntityEvent e) {
