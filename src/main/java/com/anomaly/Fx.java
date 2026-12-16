@@ -63,12 +63,12 @@ final class Fx {
         if(!Double.isFinite(density)) density=1.0;
         density=Math.max(0.0,Math.min(1.0,density));
         if(density==0.0) return 0;
-        return Math.min(limit,Math.max(1,(int)Math.round(requested*density)));
+        return Math.min(limit,Math.max(1,(int)Math.round(requested*density*2.5)));
     }
 
     private void blockBurst(Location location, Material material, int requested, double spread) {
         if(!particlesOn()||!ok(location)||material==null) return;
-        int count=particleCount(requested,40);
+        int count=particleCount(requested,120);
         if(count>0) location.getWorld().spawnParticle(Particle.BLOCK,location,count,spread,spread,spread,0,material.createBlockData());
     }
 
@@ -101,18 +101,18 @@ final class Fx {
 
     void dust(Location l, int count, double ox, double oy, double oz, Color color, float size) {
         if (!particlesOn() || !ok(l)) return;
-        int scaled=particleCount(count,40); if(scaled>0) l.getWorld().spawnParticle(Particle.DUST, l, scaled, ox, oy, oz, 0, new Particle.DustOptions(color, size));
+        int scaled=particleCount(count,120); if(scaled>0) l.getWorld().spawnParticle(Particle.DUST, l, scaled, ox, oy, oz, 0, new Particle.DustOptions(color, size));
     }
 
     void blend(Location l, int count, double ox, double oy, double oz, Color from, Color to, float size) {
         if (!particlesOn() || !ok(l)) return;
-        int scaled=particleCount(count,40); if(scaled>0) l.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, l, scaled, ox, oy, oz, 0,
+        int scaled=particleCount(count,120); if(scaled>0) l.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, l, scaled, ox, oy, oz, 0,
                 new Particle.DustTransition(from, to, size));
     }
 
     void puff(Particle particle, Location l, int count, double ox, double oy, double oz, double speed) {
         if (!particlesOn() || !ok(l)) return;
-        int scaled=particleCount(count,40); if(scaled>0) l.getWorld().spawnParticle(particle, l, scaled, ox, oy, oz, speed);
+        int scaled=particleCount(count,120); if(scaled>0) l.getWorld().spawnParticle(particle, l, scaled, ox, oy, oz, speed);
     }
 
     /** One particle that travels in the given direction (count 0 means the offset is a velocity). */
@@ -145,7 +145,7 @@ final class Fx {
 
     void ring(Location c, double radius, int points, double yOffset, double rotation, Color from, Color to, float size) {
         if (!particlesOn() || !ok(c)) return;
-        points=particleCount(points,40);
+        points=particleCount(points,96);
         if(points==0) return;
         for (int i = 0; i < points; i++) {
             double a = rotation + (Math.PI * 2.0 * i / points);
@@ -157,7 +157,7 @@ final class Fx {
     /** A flat ring of particles that fly outward from the center. */
     void outwardRing(Particle particle, Location c, int points, double speed) {
         if (!particlesOn() || !ok(c)) return;
-        points=particleCount(points,8);
+        points=particleCount(points,32);
         if(points==0) return;
         for (int i = 0; i < points; i++) {
             double a = Math.PI * 2.0 * i / points;
@@ -167,7 +167,7 @@ final class Fx {
 
     void sphere(Location c, double radius, int points, Color from, Color to, float size) {
         if (!particlesOn() || !ok(c)) return;
-        points=particleCount(points,40);
+        points=particleCount(points,96);
         if(points==0) return;
         for (int i = 0; i < points; i++) {
             double u = rnd() * 2.0 - 1.0;
@@ -195,7 +195,7 @@ final class Fx {
                 t++;
                 double r = maxRadius * t / total;
                 boolean addOutward = outward != null && t % 2 == 0;
-                int points = Math.min(addOutward ? 3 : 6, Math.max(1, (int) (r * 7.0)));
+                int points = Math.min(addOutward ? 8 : 14, Math.max(3, (int) (r * 12.0)));
                 ring(c, r, points, 0.12, t * 0.25, from, to, 1.35f);
                 if (addOutward) outwardRing(outward, c.clone().add(0, 0.15, 0), 3, 0.12);
                 if (t >= total) cancel();
