@@ -644,7 +644,8 @@ final class Fx {
         }
     }
 
-    void galeBurst(Location center, double radius) {
+    void galeBurst(Location center, double radius) {        cinematicImpact(center, radius, AIR_WHITE, AIR_TEAL, Particle.CLOUD);
+
         if (!ok(center)) return;
         Location ground = center.clone().add(0, -0.8, 0);
         puff(Particle.CLOUD, center, 32, radius / 2.4, 0.7, radius / 2.4, 0.07);
@@ -674,7 +675,8 @@ final class Fx {
         blend(strand, 1, 0, 0, 0, AIR_WHITE, AIR_SKY, 1.3f);
     }
 
-    void tempestImpact(final Player owner, final Location center, final double radius) {
+    void tempestImpact(final Player owner, final Location center, final double radius) {        cinematicImpact(center, radius, AIR_WHITE, AIR_TEAL, Particle.GUST);
+
         if (!ok(center)) return;
         puff(Particle.CLOUD, center, 80, radius / 2.2, 0.6, radius / 2.2, 0.09);
         puff(Particle.SWEEP_ATTACK, center, 12, radius / 2.2, 0.4, radius / 2.2, 0);
@@ -708,7 +710,8 @@ final class Fx {
         }, 1L);
     }
 
-    void airLandingBurst(Location center, double radius) {
+    void airLandingBurst(Location center, double radius) {        cinematicImpact(center, radius, AIR_SKY, AIR_WHITE, Particle.CLOUD);
+
         if (!ok(center)) return;
         puff(Particle.CLOUD, center, 40, radius / 2.2, 0.3, radius / 2.2, 0.06);
         puff(Particle.SWEEP_ATTACK, center, 5, radius / 2.5, 0.2, radius / 2.5, 0);
@@ -757,7 +760,8 @@ final class Fx {
         sound(body, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.35f, 1.8f);
     }
 
-    void overload(Location at) {
+    void overload(Location at) {        cinematicImpact(at, 2.8, VOLT_YELLOW, VOLT_CYAN, Particle.ELECTRIC_SPARK);
+
         if (!ok(at)) return;
         Location body = at.clone().add(0, 1, 0);
         puff(Particle.ELECTRIC_SPARK, body, 35, 0.5, 0.6, 0.5, 0.1);
@@ -786,7 +790,8 @@ final class Fx {
     }
 
     /** Lighter version for rapid barrages such as Godstrike. */
-    void strikeImpactLite(Location ground) {
+    void strikeImpactLite(Location ground) {        cinematicImpact(ground, 2.6, VOLT_BLUE, VOLT_WHITE, Particle.ELECTRIC_SPARK);
+
         if (!ok(ground)) return;
         skyBolt(ground);
         Location lift = ground.clone().add(0, 0.2, 0);
@@ -796,7 +801,8 @@ final class Fx {
         sound(ground, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.35f, 1.4f);
     }
 
-    void strikeImpact(Location ground, double radius) {
+    void strikeImpact(Location ground, double radius) {        cinematicImpact(ground, Math.max(2.0, radius), VOLT_BLUE, VOLT_YELLOW, Particle.ELECTRIC_SPARK);
+
         if (!ok(ground)) return;
         skyBolt(ground);
         Location lift = ground.clone().add(0, 0.2, 0);
@@ -854,7 +860,8 @@ final class Fx {
     // Pyro
     // ------------------------------------------------------------------
 
-    void pyroFlameBurst(Location from, Location to) {
+    void pyroFlameBurst(Location from, Location to) {        cinematicImpact(to, 2.2, PYRO_GOLD, PYRO_ORANGE, Particle.FLAME);
+
         if (!ok(from) || !ok(to) || !from.getWorld().equals(to.getWorld())) return;
         Vector span = to.toVector().subtract(from.toVector());
         double rawLength = span.length();
@@ -876,7 +883,8 @@ final class Fx {
         sound(to, Sound.ITEM_FIRECHARGE_USE, 0.8f, 0.8f);
     }
 
-    void pyroMagmaEruption(final Location center, final double radius) {
+    void pyroMagmaEruption(final Location center, final double radius) {        cinematicImpact(center, radius, PYRO_GOLD, PYRO_RED, Particle.FLAME);
+
         if (!ok(center)) return;
         Location ground = center.clone().add(0, 0.15, 0);
         ring(ground, radius, 48, 0.0, 0.0, PYRO_GOLD, PYRO_RED, 1.5f);
@@ -908,7 +916,8 @@ final class Fx {
         }, 1L);
     }
 
-    void pyroMeteorCrash(final Location center, final double radius) {
+    void pyroMeteorCrash(final Location center, final double radius) {        cinematicImpact(center, radius * 1.2, PYRO_GOLD, PYRO_RED, Particle.FLAME);
+
         if (!ok(center)) return;
         Location core = center.clone().add(0, 0.3, 0);
         puff(Particle.EXPLOSION,core,1,0,0,0,0);
@@ -948,7 +957,59 @@ final class Fx {
         sound(body, Sound.ITEM_FIRECHARGE_USE, 0.45f, 1.35f);
     }
 
-    private static final Color FROST=Color.fromRGB(100,220,255), EARTH=Color.fromRGB(145,105,65), NATURE=Color.fromRGB(65,205,95), LIGHT=Color.fromRGB(255,240,150);
+    private static final Color FROST=
+    // Luck anomaly visual effects — gold roulette / coin identity. Cosmetic only.
+    void luckLoadedShot(Location from, Location to, int bounce) {
+        if (!ok(from) || !ok(to) || !from.getWorld().equals(to.getWorld())) return;
+        Vector span = to.toVector().subtract(from.toVector());
+        double length = Math.min(32.0, span.length());
+        if (length < 0.1) return;
+        Vector direction = span.normalize();
+        Vector side = new Vector(-direction.getZ(), 0, direction.getX());
+        for (double d = 0; d <= length; d += 0.45) {
+            Location point = from.clone().add(direction.clone().multiply(d));
+            double wobble = Math.sin(d * 1.4 + bounce) * 0.12;
+            dust(point.clone().add(side.clone().multiply(wobble)), 1, 0, 0, 0, GOLD, 1.25f);
+            if (((int)(d * 10)) % 4 == 0) puff(Particle.FIREWORK, point, 1, .03, .03, .03, .01);
+        }
+        ring(to, .75 + bounce * .12, 20, .2, bounce * .4, GOLD, PYRO_GOLD, 1.1f);
+        puff(Particle.CRIT, to, 12, .3, .4, .3, .08);
+    }
+
+    void luckFatesGamble(Location center, double radius, int outcome) {
+        if (!ok(center)) return;
+        Color result = outcome == 0 ? Color.fromRGB(225, 85, 85)
+                : outcome == 1 ? Color.fromRGB(255, 225, 80) : Color.fromRGB(110, 255, 150);
+        for (int layer = 0; layer < 3; layer++)
+            ring(center.clone().add(0, .15 + layer * .35, 0), radius * (.55 + layer * .18),
+                    36, 0, layer * .7, GOLD, result, 1.35f);
+        sphere(center.clone().add(0, 1, 0), radius * .45, 55, GOLD, result, 1.3f);
+        cinematicImpact(center, radius, GOLD, result, Particle.FIREWORK);
+        sound(center, Sound.BLOCK_AMETHYST_BLOCK_CHIME, .8f, outcome == 1 ? 1.9f : 1.15f);
+    }
+
+    void luckJackpot(Location center, double radius, int pulse, boolean finalBurst) {
+        if (!ok(center)) return;
+        double rotation = pulse * .42;
+        ring(center.clone().add(0, 2.3, 0), radius, 48, 0, rotation, GOLD, PYRO_GOLD, 1.5f);
+        ring(center.clone().add(0, 1.1, 0), radius * .72, 36, 0, -rotation, GOLD, Color.WHITE, 1.25f);
+        if (finalBurst) {
+            cinematicImpact(center, radius * 1.2, GOLD, Color.fromRGB(255, 245, 160), Particle.FIREWORK);
+            puff(Particle.TOTEM_OF_UNDYING, center.clone().add(0, 1, 0), 55,
+                    radius * .4, 1, radius * .4, .12);
+            sound(center, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.3f);
+        } else {
+            for (int i = 0; i < 6; i++) {
+                double a = rotation + i * Math.PI / 3;
+                Location coin = center.clone().add(Math.cos(a) * radius, 1.2 + Math.sin(a * 2) * .35,
+                        Math.sin(a) * radius);
+                puff(Particle.FIREWORK, coin, 2, .08, .08, .08, .025);
+                dust(coin, 2, .04, .04, .04, GOLD, 1.3f);
+            }
+        }
+    }
+
+Color.fromRGB(100,220,255), EARTH=Color.fromRGB(145,105,65), NATURE=Color.fromRGB(65,205,95), LIGHT=Color.fromRGB(255,240,150);
     void rimebrand(Location l,int n){dust(l,14+n*3,.3,.4,.3,FROST,1.3f);ring(l,.6+n*.08,24,0,0,FROST,FROST,1.2f);puff(Particle.SNOWFLAKE,l,10+n*2,.25,.3,.25,.03);}
     void rimebrandShatter(Location l){puff(Particle.SNOWFLAKE,l,65,.8,.8,.8,.1);ring(l,2.2,42,0,0,FROST,FROST,1.7f);sound(l,Sound.BLOCK_GLASS_BREAK,1,.6f);}
     void crystalShot(Location a,Location b){if(!ok(a)||!ok(b))return;Vector v=b.toVector().subtract(a.toVector());double rawLength=v.length();if(!Double.isFinite(rawLength)||rawLength<.1)return;double len=Math.min(30,rawLength);v.normalize();for(double d=0;d<len;d+=.35)dust(a.clone().add(v.clone().multiply(d)),3,.03,.03,.03,FROST,1.4f);puff(Particle.SNOWFLAKE,b,18,.25,.3,.25,.04);sound(b,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.7f,1.6f);}
