@@ -689,49 +689,38 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
                 && hasAnomalyInPlayerInventory(player);
         if (!current && !cursor && !hotbar && !collectCouldMoveAnomaly) return;
 
-        boolean playerInventory = event.getClickedInventory() == player.getInventory();
-        boolean offhandClick = playerInventory && event.getSlot() == 40;
-
-        // Permit a normal left-click pickup so the player can then click the offhand slot.
-        // All other destinations are blocked except returning the cursor item to its origin.
-        if (playerInventory && current && !cursor && event.getSlot() != 40
-                && event.getAction() == org.bukkit.event.inventory.InventoryAction.PICKUP_ALL
-                && event.getCurrentItem().getAmount() == 1) {
-            anomalyCursorOrigins.put(player.getUniqueId(), event.getSlot());
-            return;
+        // An Anomaly may move freely between the player's 36 storage/hotbar slots
+        // and offhand. It must never be shift-clicked or transferred into another inventory.
+        if (event.getClickedInventory() != player.getInventory()
+                || event.getAction() == org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY
+                || event.getAction() == org.bukkit.event.inventory.InventoryAction.COLLECT_TO_CURSOR
+                || event.getAction() == org.bukkit.event.inventory.InventoryAction.DROP_ALL_CURSOR
+                || event.getAction() == org.bukkit.event.inventory.InventoryAction.DROP_ONE_CURSOR
+                || event.getAction() == org.bukkit.event.inventory.InventoryAction.DROP_ALL_SLOT
+                || event.getAction() == org.bukkit.event.inventory.InventoryAction.DROP_ONE_SLOT) {
+            event.setCancelled(true);
         }
-        if (offhandClick && cursor && !current && !hotbar
-                && event.getAction() != org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY
-                && event.getAction() != org.bukkit.event.inventory.InventoryAction.HOTBAR_SWAP) {
-            anomalyCursorOrigins.remove(player.getUniqueId());
-            return;
-        }
-        Integer origin = anomalyCursorOrigins.get(player.getUniqueId());
-        if (playerInventory && cursor && !current && !hotbar && origin != null
-                && event.getSlot() == origin) {
-            anomalyCursorOrigins.remove(player.getUniqueId());
-            return;
-        }
-        event.setCancelled(true);
     }
+
     @EventHandler(priority=EventPriority.HIGHEST)
-    public void onAnomalyInventoryDrag(InventoryDragEvent e) {
-        boolean carriesAnomaly=isAnomalyItem(e.getOldCursor());
-        boolean touchesAnomaly=e.getRawSlots().stream().anyMatch(raw->isAnomalyItem(e.getView().getItem(raw)));
-        if(!carriesAnomaly&&!touchesAnomaly) return;
-        int offhandRaw=e.getView().getTopInventory().getSize()+40;
-        if(carriesAnomaly&&e.getRawSlots().size()==1&&e.getRawSlots().contains(offhandRaw)) {
-            if (e.getWhoClicked() instanceof Player player) anomalyCursorOrigins.remove(player.getUniqueId());
-            return;
-        }
-        e.setCancelled(true);
+    public void onAnomalyInventoryDrag(InventoryDragEvent event) {
+        boolean carriesAnomaly = isAnomalyItem(event.getOldCursor());
+        boolean touchesAnomaly = event.getRawSlots().stream()
+                .anyMatch(raw -> isAnomalyItem(event.getView().getItem(raw)));
+        if (!carriesAnomaly && !touchesAnomaly) return;
+
+        int topSize = event.getView().getTopInventory().getSize();
+        boolean onlyPlayerStorage = event.getRawSlots().stream().allMatch(raw -> {
+            if (raw < topSize) return false;
+            int playerSlot = raw - topSize;
+            return (playerSlot >= 0 && playerSlot < 36) || playerSlot == 40;
+        });
+        if (!onlyPlayerStorage) event.setCancelled(true);
     }
 
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onAnomalyHandSwap(PlayerSwapHandItemsEvent event) {
-        // getMainHandItem() is the item moving from the offhand into the main hand.
-        // Block taking an Anomaly out of the offhand, but allow F to move it into the offhand.
-        if (isAnomalyItem(event.getMainHandItem())) event.setCancelled(true);
+        // F-key swaps between main hand and offhand are allowed in either direction.
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
