@@ -1594,7 +1594,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             Set<UUID> hit=new HashSet<>();
             for(int bounce=0;bounce<3&&current!=null;bounce++){
                 hit.add(current.getUniqueId()); Location from=p.getEyeLocation().clone(),to=current.getLocation().clone().add(0,1,0);
-                Vector line=to.toVector().subtract(from.toVector());double len=line.length();
+                Vector line=to.toVector().subtract(from.toVector());double len=line.length();fx.luckLoadedShot(from,to,bounce);
                 if(len>.01){line.normalize();for(double step=0;step<len;step+=.35)spawnDust(from.clone().add(line.clone().multiply(step)),1,0,0,0,Color.fromRGB(255,195,55),1.35f);}
                 spawnParticle(Particle.FIREWORK,to,18,.35,.45,.35,.05);spawnParticle(Particle.CRIT,to,12,.3,.4,.3,.1);
                 damage(p,current,getConfig().getDouble(path+".damage",7));
@@ -1602,7 +1602,7 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             } playSound(p.getLocation(),Sound.ENTITY_EXPERIENCE_ORB_PICKUP,1,1.7f);
         }
         case "fates-gamble" -> {
-            double radius=Math.max(3,Math.min(9,getConfig().getDouble(path+".radius",6)));Location center=c.clone();int outcome=ThreadLocalRandom.current().nextInt(3);
+            double radius=Math.max(3,Math.min(9,getConfig().getDouble(path+".radius",6)));Location center=c.clone();int outcome=ThreadLocalRandom.current().nextInt(3);fx.luckFatesGamble(center,radius,outcome);
             spawnDust(center,80,radius*.55,.08,radius*.55,Color.fromRGB(255,195,55),1.6f);
             spawnParticle(Particle.ENCHANT,center.clone().add(0,1,0),55,radius*.5,.8,radius*.5,.4);
             for(int i=0;i<48;i++){double angle=i*Math.PI*2/48;spawnParticle(Particle.END_ROD,center.clone().add(Math.cos(angle)*radius,.15,Math.sin(angle)*radius),1);}
@@ -1617,10 +1617,10 @@ public final class AnomalyPlugin extends JavaPlugin implements Listener, Command
             spawnDust(center.clone().add(0,2.5,0),110,radius*.55,1.2,radius*.55,Color.fromRGB(255,190,45),1.8f);
             spawnParticle(Particle.ENCHANT,center.clone().add(0,2,0),80,radius*.6,1.2,radius*.6,.5);
             new org.bukkit.scheduler.BukkitRunnable(){int pulse=0;public void run(){if(!p.isOnline()||pulse++>=6){cancel();return;}
-                List<Player> nearby=targetsAt(p,center,radius);if(!nearby.isEmpty()){Player target=nearby.get(ThreadLocalRandom.current().nextInt(nearby.size()));Location at=target.getLocation().clone().add(0,.2,0);
+                List<Player> nearby=targetsAt(p,center,radius);if(!nearby.isEmpty()){Player target=nearby.get(ThreadLocalRandom.current().nextInt(nearby.size()));Location at=target.getLocation().clone().add(0,.2,0);fx.luckJackpot(at,2.4,pulse,false);
                     p.getWorld().strikeLightningEffect(at);spawnParticle(Particle.FIREWORK,at,26,.45,.6,.45,.08);damage(p,target,getConfig().getDouble(path+".strike-damage",5));}
                 for(int i=0;i<32;i++){double angle=i*Math.PI*2/32+pulse*.22;spawnDust(center.clone().add(Math.cos(angle)*radius,2.4,Math.sin(angle)*radius),1,0,0,0,Color.fromRGB(255,205,65),1.4f);}
-                if(pulse>=6){for(Player target:targetsAt(p,center,radius))damage(p,target,getConfig().getDouble(path+".final-damage",12));
+                if(pulse>=6){for(Player target:targetsAt(p,center,radius))damage(p,target,getConfig().getDouble(path+".final-damage",12));fx.luckJackpot(center,radius,pulse,true);
                     spawnParticle(Particle.FIREWORK,center,90,radius*.5,1,radius*.5,.16);spawnParticle(Particle.TOTEM_OF_UNDYING,center,45,radius*.4,1,radius*.4,.12);playSound(center,Sound.ENTITY_GENERIC_EXPLODE,1.2f,1.3f);}
             }}.runTaskTimer(this,0L,5L);playSound(center,Sound.BLOCK_BEACON_ACTIVATE,1,1.5f);
         }
