@@ -957,7 +957,8 @@ final class Fx {
         sound(body, Sound.ITEM_FIRECHARGE_USE, 0.45f, 1.35f);
     }
 
-    private static final Color FROST=
+    private static final Color FROST=Color.fromRGB(100,220,255), EARTH=Color.fromRGB(145,105,65), NATURE=Color.fromRGB(65,205,95), LIGHT=Color.fromRGB(255,240,150);
+
     // Luck anomaly visual effects — gold roulette / coin identity. Cosmetic only.
     void luckLoadedShot(Location from, Location to, int bounce) {
         if (!ok(from) || !ok(to) || !from.getWorld().equals(to.getWorld())) return;
@@ -1009,7 +1010,7 @@ final class Fx {
         }
     }
 
-Color.fromRGB(100,220,255), EARTH=Color.fromRGB(145,105,65), NATURE=Color.fromRGB(65,205,95), LIGHT=Color.fromRGB(255,240,150);
+
     void rimebrand(Location l,int n){dust(l,14+n*3,.3,.4,.3,FROST,1.3f);ring(l,.6+n*.08,24,0,0,FROST,FROST,1.2f);puff(Particle.SNOWFLAKE,l,10+n*2,.25,.3,.25,.03);}
     void rimebrandShatter(Location l){puff(Particle.SNOWFLAKE,l,65,.8,.8,.8,.1);ring(l,2.2,42,0,0,FROST,FROST,1.7f);sound(l,Sound.BLOCK_GLASS_BREAK,1,.6f);}
     void crystalShot(Location a,Location b){if(!ok(a)||!ok(b))return;Vector v=b.toVector().subtract(a.toVector());double rawLength=v.length();if(!Double.isFinite(rawLength)||rawLength<.1)return;double len=Math.min(30,rawLength);v.normalize();for(double d=0;d<len;d+=.35)dust(a.clone().add(v.clone().multiply(d)),3,.03,.03,.03,FROST,1.4f);puff(Particle.SNOWFLAKE,b,18,.25,.3,.25,.04);sound(b,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.7f,1.6f);}
