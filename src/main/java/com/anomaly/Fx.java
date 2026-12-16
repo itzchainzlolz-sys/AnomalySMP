@@ -205,6 +205,43 @@ final class Fx {
         else start(owner, animation, 1L);
     }
 
+    /**
+     * Short, layered impact animation used to make ability activations read clearly in combat.
+     * Cosmetic only: it never changes damage, movement, blocks, cooldowns, or player state.
+     */
+    private void cinematicImpact(final Location center, final double radius,
+                                 final Color primary, final Color accent, final Particle particle) {
+        if (!particlesOn() || !ok(center) || !plugin.isEnabled()) return;
+        final Location origin = center.clone();
+        start(new BukkitRunnable() {
+            int tick = 0;
+            @Override public void run() {
+                tick++;
+                double progress = tick / 8.0;
+                double expanding = Math.max(0.35, radius * progress);
+                ring(origin.clone().add(0, 0.12 + progress * 0.35, 0), expanding,
+                        28, 0, tick * 0.12, primary, accent, 1.25f);
+                if (tick <= 5) {
+                    double angle = tick * 0.9;
+                    for (int strand = 0; strand < 3; strand++) {
+                        double a = angle + strand * (Math.PI * 2.0 / 3.0);
+                        Location point = origin.clone().add(Math.cos(a) * (0.45 + progress),
+                                0.35 + tick * 0.42, Math.sin(a) * (0.45 + progress));
+                        blend(point, 2, 0.04, 0.06, 0.04, primary, accent, 1.35f);
+                    }
+                }
+                if (tick == 1 || tick == 4 || tick == 8) {
+                    outwardRing(particle, origin.clone().add(0, 0.2, 0), 20, 0.13 + progress * 0.08);
+                }
+                if (tick == 8) {
+                    puff(particle, origin.clone().add(0, 0.5, 0), 36,
+                            radius * 0.28, 0.55, radius * 0.28, 0.08);
+                    cancel();
+                }
+            }
+        }, 1L);
+    }
+
     /** A rising two-strand spiral that follows the player. */
     void helix(final Player player, final int ticks, final double radius, final double height,
                final Color from, final Color to, final Particle accent) {
@@ -432,6 +469,7 @@ final class Fx {
     // ------------------------------------------------------------------
 
     void voidCollapse(final Location center) {
+                cinematicImpact(center, 3.8, VOID_LIGHT, VOID_DARK, Particle.PORTAL);
         if (!ok(center)) return;
         Location ground = center.clone().add(0, -0.85, 0);
         // Black hole core
@@ -914,18 +952,29 @@ final class Fx {
     void rimebrand(Location l,int n){dust(l,14+n*3,.3,.4,.3,FROST,1.3f);ring(l,.6+n*.08,24,0,0,FROST,FROST,1.2f);puff(Particle.SNOWFLAKE,l,10+n*2,.25,.3,.25,.03);}
     void rimebrandShatter(Location l){puff(Particle.SNOWFLAKE,l,65,.8,.8,.8,.1);ring(l,2.2,42,0,0,FROST,FROST,1.7f);sound(l,Sound.BLOCK_GLASS_BREAK,1,.6f);}
     void crystalShot(Location a,Location b){if(!ok(a)||!ok(b))return;Vector v=b.toVector().subtract(a.toVector());double rawLength=v.length();if(!Double.isFinite(rawLength)||rawLength<.1)return;double len=Math.min(30,rawLength);v.normalize();for(double d=0;d<len;d+=.35)dust(a.clone().add(v.clone().multiply(d)),3,.03,.03,.03,FROST,1.4f);puff(Particle.SNOWFLAKE,b,18,.25,.3,.25,.04);sound(b,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.7f,1.6f);}
-    void glacialWarning(Location c,double r){ring(c,r,56,0,0,FROST,FROST,1.5f);puff(Particle.SNOWFLAKE,c,70,r*.4,.4,r*.4,.04);}
-    void glacialImpact(Location c){puff(Particle.SNOWFLAKE,c,32,.7,.8,.7,.1);dust(c,20,.6,.7,.6,Color.fromRGB(205,240,255),1.2f);blockBurst(c,Material.ICE,8,.45);blockBurst(c,Material.PACKED_ICE,6,.35);blockBurst(c,Material.BLUE_ICE,6,.25);puff(Particle.END_ROD,c,18,.4,.5,.4,.08);ring(c,2.4,32,0,0,FROST,Color.WHITE,1.6f);sound(c,Sound.BLOCK_GLASS_BREAK,1,.5f);}
-    void stoneguard(Location c){ring(c,1.3,32,0,0,EARTH,EARTH,1.6f);blockBurst(c,Material.STONE,12,.45);blockBurst(c,Material.DEEPSLATE,8,.35);puff(Particle.POOF,c,12,.6,.8,.6,.05);dust(c,10,.4,.5,.4,EARTH,1.4f);sound(c,Sound.BLOCK_DEEPSLATE_BREAK,.9f,.8f);}
-    void faultline(Location c){dust(c,12,.4,.08,.4,EARTH,1.5f);blockBurst(c,Material.DIRT,8,.35);blockBurst(c,Material.DEEPSLATE,6,.25);puff(Particle.POOF,c,8,.3,.15,.3,.03);}
-    void titansGrasp(Location c){ring(c,4,40,0,0,EARTH,EARTH,2f);blockBurst(c,Material.STONE,16,1.2);blockBurst(c,Material.DIRT,12,.9);blockBurst(c,Material.DEEPSLATE,12,.7);puff(Particle.POOF,c,18,2,.3,2,.06);dust(c,16,1,.3,1,EARTH,1.6f);sound(c,Sound.ENTITY_IRON_GOLEM_ATTACK,1,.6f);}
-    void seedBloom(Location c){puff(Particle.HAPPY_VILLAGER,c,18,.3,.4,.3,.05);puff(Particle.SPORE_BLOSSOM_AIR,c,12,.3,.4,.3,.03);puff(Particle.COMPOSTER,c,18,.3,.3,.3,.03);dust(c,16,.35,.2,.35,NATURE,1.3f);sound(c,Sound.ITEM_CROP_PLANT,.8f,1.2f);}
+    void glacialWarning(Location c,double r){
+        cinematicImpact(c, r, FROST, Color.WHITE, Particle.SNOWFLAKE);ring(c,r,56,0,0,FROST,FROST,1.5f);puff(Particle.SNOWFLAKE,c,70,r*.4,.4,r*.4,.04);}
+    void glacialImpact(Location c){
+        cinematicImpact(c, 2.8, FROST, Color.WHITE, Particle.SNOWFLAKE);puff(Particle.SNOWFLAKE,c,32,.7,.8,.7,.1);dust(c,20,.6,.7,.6,Color.fromRGB(205,240,255),1.2f);blockBurst(c,Material.ICE,8,.45);blockBurst(c,Material.PACKED_ICE,6,.35);blockBurst(c,Material.BLUE_ICE,6,.25);puff(Particle.END_ROD,c,18,.4,.5,.4,.08);ring(c,2.4,32,0,0,FROST,Color.WHITE,1.6f);sound(c,Sound.BLOCK_GLASS_BREAK,1,.5f);}
+    void stoneguard(Location c){
+        cinematicImpact(c, 1.8, EARTH, Color.fromRGB(205,165,110), Particle.BLOCK);ring(c,1.3,32,0,0,EARTH,EARTH,1.6f);blockBurst(c,Material.STONE,12,.45);blockBurst(c,Material.DEEPSLATE,8,.35);puff(Particle.POOF,c,12,.6,.8,.6,.05);dust(c,10,.4,.5,.4,EARTH,1.4f);sound(c,Sound.BLOCK_DEEPSLATE_BREAK,.9f,.8f);}
+    void faultline(Location c){
+        cinematicImpact(c, 2.5, EARTH, Color.fromRGB(205,165,110), Particle.BLOCK);dust(c,12,.4,.08,.4,EARTH,1.5f);blockBurst(c,Material.DIRT,8,.35);blockBurst(c,Material.DEEPSLATE,6,.25);puff(Particle.POOF,c,8,.3,.15,.3,.03);}
+    void titansGrasp(Location c){
+        cinematicImpact(c, 4.5, EARTH, Color.fromRGB(205,165,110), Particle.BLOCK);ring(c,4,40,0,0,EARTH,EARTH,2f);blockBurst(c,Material.STONE,16,1.2);blockBurst(c,Material.DIRT,12,.9);blockBurst(c,Material.DEEPSLATE,12,.7);puff(Particle.POOF,c,18,2,.3,2,.06);dust(c,16,1,.3,1,EARTH,1.6f);sound(c,Sound.ENTITY_IRON_GOLEM_ATTACK,1,.6f);}
+    void seedBloom(Location c){
+        cinematicImpact(c, 2.2, NATURE, Color.fromRGB(190,255,150), Particle.CHERRY_LEAVES);puff(Particle.HAPPY_VILLAGER,c,18,.3,.4,.3,.05);puff(Particle.SPORE_BLOSSOM_AIR,c,12,.3,.4,.3,.03);puff(Particle.COMPOSTER,c,18,.3,.3,.3,.03);dust(c,16,.35,.2,.35,NATURE,1.3f);sound(c,Sound.ITEM_CROP_PLANT,.8f,1.2f);}
     void thornShot(Location a,Location b){if(!ok(a)||!ok(b))return;Vector v=b.toVector().subtract(a.toVector());double rawLength=v.length();if(!Double.isFinite(rawLength)||rawLength<.1)return;double len=Math.min(24,rawLength);v.normalize();for(double d=0;d<len;d+=.4)dust(a.clone().add(v.clone().multiply(d)),2,.03,.03,.03,NATURE,1.3f);puff(Particle.CRIT,b,8,.2,.2,.2,.02);}
-    void verdantSanctuary(Location c){ring(c,6,56,0,0,NATURE,NATURE,1.7f);puff(Particle.HAPPY_VILLAGER,c,45,2,1,2,.04);sound(c,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.8f,1.4f);}
+    void verdantSanctuary(Location c){
+        cinematicImpact(c, 6.5, NATURE, Color.fromRGB(190,255,150), Particle.CHERRY_LEAVES);ring(c,6,56,0,0,NATURE,NATURE,1.7f);puff(Particle.HAPPY_VILLAGER,c,45,2,1,2,.04);sound(c,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.8f,1.4f);}
     void verdantPulse(Location c){ring(c,6,24,0,0,NATURE,Color.fromRGB(160,255,150),1.2f);puff(Particle.COMPOSTER,c,8,2,.4,2,.02);puff(Particle.HEART,c.clone().add(0,1,0),3,1,.3,1,.01);puff(Particle.SPORE_BLOSSOM_AIR,c,5,1,.3,1,.01);}
-    void apexBloom(Location c){ring(c,2.5,44,0,0,NATURE,NATURE,1.8f);puff(Particle.HAPPY_VILLAGER,c.clone().add(0,2,0),55,1,1,1,.06);puff(Particle.CHERRY_LEAVES,c,40,1,1,1,.05);sound(c,Sound.BLOCK_AZALEA_LEAVES_PLACE,1,.7f);}
-    void revelation(Location c,double r){ring(c,r,40,0,0,Color.WHITE,LIGHT,1.8f);blend(c,24,r*.25,.5,r*.25,Color.WHITE,LIGHT,1.4f);puff(Particle.END_ROD,c,32,r*.4,.5,r*.4,.04);puff(Particle.ENCHANT,c,24,r*.4,.7,r*.4,.03);sound(c,Sound.BLOCK_BEACON_ACTIVATE,.8f,1.5f);}
-    void radiantSanctuary(Location c){ring(c,6,40,0,0,Color.WHITE,LIGHT,1.7f);sphere(c.clone().add(0,1,0),2.5,36,Color.WHITE,LIGHT,1.4f);puff(Particle.FIREWORK,c.clone().add(0,1,0),16,1.5,1.5,1.5,.04);puff(Particle.ENCHANT,c,18,2,.8,2,.03);sound(c,Sound.BLOCK_BEACON_POWER_SELECT,.9f,1.4f);}
+    void apexBloom(Location c){
+        cinematicImpact(c, 3.2, NATURE, Color.fromRGB(190,255,150), Particle.CHERRY_LEAVES);ring(c,2.5,44,0,0,NATURE,NATURE,1.8f);puff(Particle.HAPPY_VILLAGER,c.clone().add(0,2,0),55,1,1,1,.06);puff(Particle.CHERRY_LEAVES,c,40,1,1,1,.05);sound(c,Sound.BLOCK_AZALEA_LEAVES_PLACE,1,.7f);}
+    void revelation(Location c,double r){
+        cinematicImpact(c, r, Color.WHITE, LIGHT, Particle.END_ROD);ring(c,r,40,0,0,Color.WHITE,LIGHT,1.8f);blend(c,24,r*.25,.5,r*.25,Color.WHITE,LIGHT,1.4f);puff(Particle.END_ROD,c,32,r*.4,.5,r*.4,.04);puff(Particle.ENCHANT,c,24,r*.4,.7,r*.4,.03);sound(c,Sound.BLOCK_BEACON_ACTIVATE,.8f,1.5f);}
+    void radiantSanctuary(Location c){
+        cinematicImpact(c, 6.5, Color.WHITE, LIGHT, Particle.END_ROD);ring(c,6,40,0,0,Color.WHITE,LIGHT,1.7f);sphere(c.clone().add(0,1,0),2.5,36,Color.WHITE,LIGHT,1.4f);puff(Particle.FIREWORK,c.clone().add(0,1,0),16,1.5,1.5,1.5,.04);puff(Particle.ENCHANT,c,18,2,.8,2,.03);sound(c,Sound.BLOCK_BEACON_POWER_SELECT,.9f,1.4f);}
     void radiantPulse(Location c){ring(c,6,40,0,0,LIGHT,LIGHT,1.2f);puff(Particle.END_ROD,c,10,2,.5,2,.02);}
-    void divineReversal(Location c){sphere(c.clone().add(0,1,0),2.5,40,Color.WHITE,LIGHT,1.7f);ring(c,5,40,0,0,Color.WHITE,LIGHT,2f);puff(Particle.FIREWORK,c.clone().add(0,1,0),18,1,1,1,.08);puff(Particle.ENCHANT,c,20,1,1,1,.04);puff(Particle.TOTEM_OF_UNDYING,c,30,1,1,1,.08);sound(c,Sound.ITEM_TOTEM_USE,1,1.2f);}
+    void divineReversal(Location c){
+        cinematicImpact(c, 5.5, Color.WHITE, LIGHT, Particle.TOTEM_OF_UNDYING);sphere(c.clone().add(0,1,0),2.5,40,Color.WHITE,LIGHT,1.7f);ring(c,5,40,0,0,Color.WHITE,LIGHT,2f);puff(Particle.FIREWORK,c.clone().add(0,1,0),18,1,1,1,.08);puff(Particle.ENCHANT,c,20,1,1,1,.04);puff(Particle.TOTEM_OF_UNDYING,c,30,1,1,1,.08);sound(c,Sound.ITEM_TOTEM_USE,1,1.2f);}
 }
